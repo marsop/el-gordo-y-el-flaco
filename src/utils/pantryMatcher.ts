@@ -1,4 +1,4 @@
-import { Ingredient, Meal, PantryItem, WeeklyPlan } from '../types';
+import { getActiveDays, Ingredient, Meal, PantryItem, WeeklyPlan } from '../types';
 
 export const EXPIRING_THRESHOLD_DAYS = 7;
 
@@ -177,7 +177,10 @@ export function getExpiringIngredientsForMeal(
 }
 
 export function isPantryItemPlanned(pantryItem: PantryItem, plan: WeeklyPlan): boolean {
-  for (const day of Object.values(plan.days)) {
+  const activeDays = getActiveDays(plan);
+  for (const dayName of activeDays) {
+    const day = plan.days[dayName];
+    if (!day) continue;
     const meals = [day.lunch, day.dinner];
     for (const m of meals) {
       if (m.usesExpiringItemIds?.includes(pantryItem.id)) {

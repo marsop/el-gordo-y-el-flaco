@@ -17,6 +17,48 @@ export const DAYS_OF_WEEK: DayOfWeek[] = [
   'Sunday',
 ];
 
+export const WEEKDAYS: DayOfWeek[] = [
+  'Monday',
+  'Tuesday',
+  'Wednesday',
+  'Thursday',
+  'Friday',
+];
+
+export const WEEKEND_DAYS: DayOfWeek[] = ['Saturday', 'Sunday'];
+
+export function normalizeActiveDays(days?: DayOfWeek[]): DayOfWeek[] {
+  if (!Array.isArray(days) || days.length === 0) {
+    return [...DAYS_OF_WEEK];
+  }
+  const daySet = new Set(days);
+  const valid = DAYS_OF_WEEK.filter((d) => daySet.has(d));
+  return valid.length > 0 ? valid : [...DAYS_OF_WEEK];
+}
+
+export function getActiveDays(plan: Pick<WeeklyPlan, 'activeDays'>): DayOfWeek[] {
+  return normalizeActiveDays(plan.activeDays);
+}
+
+export function formatActiveDaysLabel(activeDays: DayOfWeek[]): string {
+  const normalized = normalizeActiveDays(activeDays);
+  if (normalized.length === DAYS_OF_WEEK.length) return 'Mon — Sun';
+  if (
+    normalized.length === WEEKDAYS.length &&
+    WEEKDAYS.every((d) => normalized.includes(d))
+  ) {
+    return 'Weekdays (Mon–Fri)';
+  }
+  if (
+    normalized.length === WEEKEND_DAYS.length &&
+    WEEKEND_DAYS.every((d) => normalized.includes(d))
+  ) {
+    return 'Weekend (Sat–Sun)';
+  }
+  if (normalized.length === 1) return normalized[0];
+  return normalized.map((d) => d.slice(0, 3)).join(', ');
+}
+
 export type MealType = 'lunch' | 'dinner';
 
 export type DinerCount = 0 | 1 | 2;
@@ -120,6 +162,7 @@ export interface WeeklyPlan {
   id: string;
   weekName: string;
   startDate: string;
+  activeDays: DayOfWeek[];
   days: Record<DayOfWeek, DayPlan>;
 }
 

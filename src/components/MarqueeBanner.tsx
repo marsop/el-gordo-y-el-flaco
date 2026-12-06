@@ -1,6 +1,6 @@
 import React, { useState } from 'react';
 import { Shuffle, Sparkles, AlertTriangle, Users, Utensils, RotateCcw, Layers, Coffee, Star, Clock, Flame, ChevronDown, ChevronUp } from 'lucide-react';
-import { WeeklyPlan, PantryItem, getDefaultDinerCount, DAYS_OF_WEEK } from '../types';
+import { WeeklyPlan, PantryItem, getActiveDays, getDefaultDinerCount } from '../types';
 import { getExpiringPantryItems } from '../utils/pantryMatcher';
 
 interface MarqueeBannerProps {
@@ -61,12 +61,13 @@ export const MarqueeBanner: React.FC<MarqueeBannerProps> = ({
       isFilled: true
     }
   ];
-  // Calculate stats (skip 0-diner meals)
+  // Calculate stats across active plan days (skip 0-diner meals)
   const urgentItems = getExpiringPantryItems(pantryItems);
+  const activeDays = getActiveDays(plan);
   let totalPrepTime = 0;
   let totalMeals = 0;
 
-  DAYS_OF_WEEK.forEach((day) => {
+  activeDays.forEach((day) => {
     const d = plan.days[day];
     if (!d) return;
     const lunchDiners = d.lunch.dinerCount ?? getDefaultDinerCount(day, 'lunch');
