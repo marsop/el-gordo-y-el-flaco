@@ -1,6 +1,6 @@
 import React, { useState, useEffect } from 'react';
 import { Header } from './components/Header';
-import { MarqueeBanner } from './components/MarqueeBanner';
+import { MarqueeBanner, PRIORITY_FLAG_OPTIONS } from './components/MarqueeBanner';
 import { WeekView } from './components/WeekView';
 import { PantryDrawer } from './components/PantryDrawer';
 import { GroceryModal } from './components/GroceryModal';
@@ -15,15 +15,18 @@ import {
   INITIAL_INGREDIENTS,
   createLeftoverFromMeal
 } from './data/defaultData';
-import { DayOfWeek, DayPlan, Meal, MealType, DinerCount, formatActiveDaysLabel, getActiveDays, getDefaultDinerCount, normalizeActiveDays, PantryItem, WeeklyPlan, DAYS_OF_WEEK, MasterIngredient, ServingTemp } from './types';
-import { getExpiringIngredientsForMeal, getExpiringPantryItems } from './utils/pantryMatcher';
+import { DayOfWeek, DayPlan, Meal, MealType, DinerCount, formatActiveDaysLabel, getActiveDays, getDefaultDinerCount, isValidPriorityFlag, normalizeActiveDays, PantryItem, PlanPriorityFlag, WeeklyPlan, DAYS_OF_WEEK, MasterIngredient, ServingTemp } from './types';
+import { getExpiringPantryItems } from './utils/pantryMatcher';
 import { organizePlanByCookTime } from './utils/cookTimeUtils';
+import { generatePrioritizedWeeklyPlan } from './utils/planGenerator';
 import { normalizeMealTags, normalizeWeeklyPlan } from './utils/tagRegistry';
 import { Check, Info, Sparkles, ChefHat } from 'lucide-react';
 
 const PLAN_STORAGE_KEY = 'el_gordo_weekly_plan_v3';
 const PANTRY_STORAGE_KEY = 'el_gordo_pantry_v3';
 const RECIPES_STORAGE_KEY = 'el_gordo_recipes_v3';
+const PRIORITIES_STORAGE_KEY = 'el_gordo_active_priorities';
+const LEGACY_PRESET_STORAGE_KEY = 'el_gordo_active_preset';
 
 function resolveServingTemp(meal: Meal): ServingTemp {
   if (meal.servingTemp === 'warm' || meal.servingTemp === 'cold') {
@@ -215,26 +218,37 @@ export default function App() {
     try { localStorage.setItem(RECIPES_STORAGE_KEY, JSON.stringify(recipes)); } catch {}
   }, [recipes]);
 
-  // Active Menu Rotation preset
-  const [activePreset, setActivePreset] = useState<'favorites' | 'batch_leftovers' | 'quick' | 'comfort' | null>(() => {
+  // Active multi-select priority flags (persisted with safe migration from legacy single preset)
+  const [activePriorities, setActivePriorities] = useState<PlanPriorityFlag[]>(() => {
     try {
-      const saved = localStorage.getItem('el_gordo_active_preset');
-      if (saved && ['favorites', 'batch_leftovers', 'quick', 'comfort'].includes(saved)) {
-        return saved as 'favorites' | 'batch_leftovers' | 'quick' | 'comfort';
+      const saved = localStorage.getItem(PRIORITIES_STORAGE_KEY);
+      if (saved !== null) {
+        const parsed: unknown = JSON.parse(saved);
+        if (Array.isArray(parsed)) {
+          const seen = new Set<PlanPriorityFlag>();
+          const valid: PlanPriorityFlag[] = [];
+          for (const item of parsed) {
+            if (isValidPriorityFlag(item) && !seen.has(item)) {
+              seen.add(item);
+              valid.push(item);
+            }
+          }
+          return valid;
+        }
+      }
+      const legacy = localStorage.getItem(LEGACY_PRESET_STORAGE_KEY);
+      if (legacy && isValidPriorityFlag(legacy)) {
+        return [legacy];
       }
     } catch {}
-    return 'favorites';
+    return ['favorites'];
   });
 
   useEffect(() => {
     try {
-      if (activePreset) {
-        localStorage.setItem('el_gordo_active_preset', activePreset);
-      } else {
-        localStorage.removeItem('el_gordo_active_preset');
-      }
+      localStorage.setItem(PRIORITIES_STORAGE_KEY, JSON.stringify(activePriorities));
     } catch {}
-  }, [activePreset]);
+  }, [activePriorities]);
 
   // Modal visibility states
   const [isExportOpen, setIsExportOpen] = useState(false);
@@ -508,116 +522,53 @@ export default function App() {
     showToast(`${day} lunch set as leftovers from ${previousDay} dinner!`);
   };
 
-  // 5. Intelligent "Cook Once, Eat Twice" Batch Planner (active days only)
-  const handleAutoBatchLeftovers = () => {
-    setActivePreset('batch_leftovers');
+  // 5. Composable Multi-Priority Weekly Plan Builder (active days only)
+  const handleTogglePriority = (flag: PlanPriorityFlag) => {
+    setActivePriorities((prev) =>
+      prev.includes(flag) ? prev.filter((f) => f !== flag) : [...prev, flag]
+    );
+  };
+
+  const handleClearPriorities = () => {
+    setActivePriorities([]);
+  };
+
+  const handleApplyPriorities = (overrideFlags?: PlanPriorityFlag[]) => {
+    const prioritiesToApply = overrideFlags ?? activePriorities;
     const activeDays = getActiveDays(plan);
-    const activeSet = new Set(activeDays);
-    const batchFriendly = recipes.filter((r) => r.leftoverSuitability === 'excellent' || r.leftoverSuitability === 'good');
-    const freshOnly = recipes.filter((r) => r.leftoverSuitability === 'cook_fresh_only');
-
-    const getDiners = (day: DayOfWeek, mealType: MealType): DinerCount =>
-      plan.days[day]?.[mealType]?.dinerCount ?? getDefaultDinerCount(day, mealType);
-
-    const getById = (id: string, fallback: Meal) => recipes.find((r) => r.id === id) || fallback;
-
-    const freshLunchByDay: Record<DayOfWeek, Meal> = {
-      Monday: getById('dish-crunchy-cheese-veggie-wraps', freshOnly[0] || recipes[0]),
-      Tuesday: getById('dish-falafel-hummus-plate', recipes[1] || recipes[0]),
-      Wednesday: getById('dish-caesar-salad', recipes[2] || recipes[0]),
-      Thursday: getById('dish-pesto-pasta-bowl', recipes[3] || recipes[0]),
-      Friday: getById('dish-veggie-sandwich', recipes[4] || recipes[0]),
-      Saturday: getById('dish-shakshuka', recipes[5] || recipes[0]),
-      Sunday: getById('dish-vegetable-frittata', recipes[6] || recipes[0])
-    };
-
-    const batchDinnerByDay: Record<DayOfWeek, Meal> = {
-      Monday: getById('dish-protein-tomato-pasta', batchFriendly[0] || recipes[0]),
-      Tuesday: getById('dish-one-pan-udon', batchFriendly[1] || batchFriendly[0] || recipes[0]),
-      Wednesday: getById('dish-loaded-potatoes-cheese-egg', batchFriendly[2] || batchFriendly[0] || recipes[0]),
-      Thursday: getById('dish-fried-rice', batchFriendly[2] || batchFriendly[0] || recipes[0]),
-      Friday: getById('dish-red-lentil-mango-curry', batchFriendly[3] || batchFriendly[0] || recipes[0]),
-      Saturday: getById('dish-spanish-lentils-chorizo', batchFriendly[3] || batchFriendly[0] || recipes[0]),
-      Sunday: getById('dish-baked-lasagna', recipes[0])
-    };
-
-    const freshDinnerByDay: Record<DayOfWeek, Meal> = {
-      Monday: batchDinnerByDay.Monday,
-      Tuesday: batchDinnerByDay.Tuesday,
-      Wednesday: getById('dish-fajitas-with-guacamole', recipes[3] || recipes[0]),
-      Thursday: batchDinnerByDay.Thursday,
-      Friday: getById('dish-oven-baked-salmon', recipes[0]),
-      Saturday: batchDinnerByDay.Saturday,
-      Sunday: getById('dish-baked-lasagna', recipes[12] || recipes[0])
-    };
-
-    // Preserve classic Mon->Tue, Tue->Wed, Thu->Fri, Sat->Sun cadence when consecutive active days allow,
-    // and also chain Wed->Thu or Fri->Sat when the preceding day wasn't active.
-    const preferredBatchDays = new Set<DayOfWeek>(['Monday', 'Tuesday', 'Thursday', 'Saturday']);
-    const newDays = { ...plan.days };
-    let reheatCount = 0;
-
-    activeDays.forEach((day) => {
-      const dayIdx = DAYS_OF_WEEK.indexOf(day);
-      const prevDay = dayIdx > 0 ? DAYS_OF_WEEK[dayIdx - 1] : null;
-      const nextDay = dayIdx < DAYS_OF_WEEK.length - 1 ? DAYS_OF_WEEK[dayIdx + 1] : null;
-
-      const lunchDiners = getDiners(day, 'lunch');
-      const dinnerDiners = getDiners(day, 'dinner');
-
-      const prevBatchedDinner =
-        prevDay && activeSet.has(prevDay) && newDays[prevDay].dinner.isBatchCook
-          ? newDays[prevDay].dinner
-          : null;
-
-      const lunchMeal: Meal =
-        prevBatchedDinner && lunchDiners > 0
-          ? createLeftoverFromMeal(prevBatchedDinner, prevDay!, 'dinner', lunchDiners)
-          : {
-              ...freshLunchByDay[day],
-              mealType: 'lunch',
-              isLeftover: false,
-              isBatchCook: false,
-              dinerCount: lunchDiners
-            };
-
-      if (prevBatchedDinner && lunchDiners > 0) {
-        reheatCount += 1;
-      }
-
-      const nextIsActiveWithLunch =
-        nextDay !== null && activeSet.has(nextDay) && getDiners(nextDay, 'lunch') > 0;
-      const shouldBatchDinner =
-        dinnerDiners > 0 &&
-        nextIsActiveWithLunch &&
-        (preferredBatchDays.has(day) || !prevBatchedDinner);
-
-      const dinnerBase = shouldBatchDinner ? batchDinnerByDay[day] : freshDinnerByDay[day];
-      const dinnerMeal: Meal = {
-        ...dinnerBase,
-        mealType: 'dinner',
-        isLeftover: false,
-        dinerCount: dinnerDiners,
-        isBatchCook: shouldBatchDinner,
-        batchServings: shouldBatchDinner ? dinnerDiners * 2 : dinnerDiners
-      };
-
-      newDays[day] = {
-        ...newDays[day],
-        lunch: lunchMeal,
-        dinner: dinnerMeal
-      };
+    const result = generatePrioritizedWeeklyPlan({
+      plan,
+      recipes,
+      pantryItems,
+      priorities: prioritiesToApply
     });
 
     setPlan((prev) =>
       hydrateWeeklyPlan({
         ...prev,
-        days: sanitizeLeftoversForActiveDays(newDays, activeDays, recipes)
+        days: sanitizeLeftoversForActiveDays(result.days, activeDays, recipes)
       })
     );
-    showToast(
-      `Applied "Cook Once, Eat Twice" across ${activeDays.length} active ${activeDays.length === 1 ? 'day' : 'days'} (${reheatCount} leftover ${reheatCount === 1 ? 'reheat' : 'reheats'})!`
-    );
+
+    if (prioritiesToApply.length === 0) {
+      showToast(
+        `Generated a balanced lineup across ${activeDays.length} active ${activeDays.length === 1 ? 'day' : 'days'}!`
+      );
+      return;
+    }
+
+    const labels = prioritiesToApply
+      .map((f) => PRIORITY_FLAG_OPTIONS.find((opt) => opt.id === f)?.shortLabel || f)
+      .join(' + ');
+    const extras: string[] = [];
+    if (result.reheatCount > 0) {
+      extras.push(`${result.reheatCount} leftover ${result.reheatCount === 1 ? 'reheat' : 'reheats'}`);
+    }
+    if (prioritiesToApply.includes('expiring_pantry') && result.expiringMatchedCount > 0) {
+      extras.push(`${result.expiringMatchedCount} expiring pantry ${result.expiringMatchedCount === 1 ? 'item' : 'items'} matched`);
+    }
+    const suffix = extras.length > 0 ? ` (${extras.join(', ')})` : '';
+    showToast(`Applied ${labels}${suffix}!`);
   };
 
   // 5b. Organize active plan days by cook time: faster meals on weekdays, slower meals on weekends
@@ -673,7 +624,6 @@ export default function App() {
 
   // 7. Shuffle active plan days
   const handleShuffleAll = () => {
-    setActivePreset(null);
     const activeDays = getActiveDays(plan);
     const lunches = recipes.filter((r) => r.mealType === 'lunch');
     const dinners = recipes.filter((r) => r.mealType === 'dinner');
@@ -700,226 +650,13 @@ export default function App() {
     showToast(`Weekly diner lineup refreshed across ${activeDays.length} active ${activeDays.length === 1 ? 'day' : 'days'}!`);
   };
 
-  // 8. Prioritize soon-to-expire ingredients on the first active plan days
+  // 8. Prioritize soon-to-expire ingredients (composes with all other active priority flags)
   const handlePrioritizeExpiring = () => {
-    const expiringRecipes = recipes.filter((r) => 
-      getExpiringIngredientsForMeal(r, pantryItems).length > 0
-    );
-
-    if (expiringRecipes.length === 0) {
-      showToast('No meals with expiring ingredients found.');
-      return;
-    }
-
-    const activeDays = getActiveDays(plan);
-    const targetDays = activeDays.slice(0, 2);
-    const newDays = { ...plan.days };
-    const lunchExpiring = expiringRecipes.filter((r) => r.mealType === 'lunch');
-    const dinnerExpiring = expiringRecipes.filter((r) => r.mealType === 'dinner');
-
-    targetDays.forEach((targetDay, idx) => {
-      const lunchChoice = lunchExpiring[idx] || lunchExpiring[0];
-      const dinnerChoice = dinnerExpiring[idx] || dinnerExpiring[0];
-      if (lunchChoice) {
-        newDays[targetDay] = {
-          ...newDays[targetDay],
-          lunch: {
-            ...lunchChoice,
-            mealType: 'lunch',
-            isLeftover: false,
-            isBatchCook: false,
-            dinerCount: newDays[targetDay].lunch.dinerCount ?? getDefaultDinerCount(targetDay, 'lunch')
-          }
-        };
-      }
-      if (dinnerChoice) {
-        newDays[targetDay] = {
-          ...newDays[targetDay],
-          dinner: {
-            ...dinnerChoice,
-            mealType: 'dinner',
-            isLeftover: false,
-            isBatchCook: false,
-            dinerCount: newDays[targetDay].dinner.dinerCount ?? getDefaultDinerCount(targetDay, 'dinner')
-          }
-        };
-      }
-    });
-
-    setPlan((prev) =>
-      hydrateWeeklyPlan({
-        ...prev,
-        days: sanitizeLeftoversForActiveDays(newDays, activeDays, recipes)
-      })
-    );
-    showToast(`Expiring pantry ingredients prioritized for ${targetDays.join(' & ')}!`);
-  };
-
-  // 9. Apply curated presets across active plan days
-  const handleApplyPreset = (preset: 'favorites' | 'batch_leftovers' | 'balanced' | 'quick' | 'comfort') => {
-    if (preset === 'favorites' || preset === 'batch_leftovers' || preset === 'quick' || preset === 'comfort') {
-      setActivePreset(preset);
-    } else {
-      setActivePreset(null);
-    }
-
-    const activeDays = getActiveDays(plan);
-    const activeSet = new Set(activeDays);
-    const getDiners = (day: DayOfWeek, mealType: MealType): DinerCount =>
-      plan.days[day]?.[mealType]?.dinerCount ?? getDefaultDinerCount(day, mealType);
-
-    if (preset === 'favorites') {
-      const getFav = (id: string) => recipes.find((r) => r.id === id) || recipes[0];
-      const monDinner = getFav('dish-protein-tomato-pasta');
-      const tueDinner = getFav('dish-one-pan-udon');
-      const thuDinner = getFav('dish-fried-rice');
-      const satDinner = getFav('dish-spanish-lentils-chorizo');
-
-      const canChain = (source: DayOfWeek, target: DayOfWeek) =>
-        activeSet.has(source) &&
-        activeSet.has(target) &&
-        getDiners(source, 'dinner') > 0 &&
-        getDiners(target, 'lunch') > 0;
-
-      const newDays = { ...plan.days };
-
-      if (activeSet.has('Monday')) {
-        const monDinnerDiners = getDiners('Monday', 'dinner');
-        const batchMon = canChain('Monday', 'Tuesday');
-        newDays['Monday'] = {
-          ...newDays['Monday'],
-          lunch: { ...getFav('dish-crunchy-cheese-veggie-wraps'), mealType: 'lunch', isLeftover: false, isBatchCook: false, dinerCount: getDiners('Monday', 'lunch') },
-          dinner: { ...monDinner, mealType: 'dinner', isLeftover: false, dinerCount: monDinnerDiners, isBatchCook: batchMon, batchServings: batchMon ? monDinnerDiners * 2 : monDinnerDiners }
-        };
-      }
-      if (activeSet.has('Tuesday')) {
-        const tueDinnerDiners = getDiners('Tuesday', 'dinner');
-        const batchTue = canChain('Tuesday', 'Wednesday');
-        newDays['Tuesday'] = {
-          ...newDays['Tuesday'],
-          lunch: canChain('Monday', 'Tuesday')
-            ? createLeftoverFromMeal(monDinner, 'Monday', 'dinner', getDiners('Tuesday', 'lunch'))
-            : { ...getFav('dish-pesto-pasta-bowl'), mealType: 'lunch', isLeftover: false, isBatchCook: false, dinerCount: getDiners('Tuesday', 'lunch') },
-          dinner: { ...tueDinner, mealType: 'dinner', isLeftover: false, dinerCount: tueDinnerDiners, isBatchCook: batchTue, batchServings: batchTue ? tueDinnerDiners * 2 : tueDinnerDiners }
-        };
-      }
-      if (activeSet.has('Wednesday')) {
-        newDays['Wednesday'] = {
-          ...newDays['Wednesday'],
-          lunch: canChain('Tuesday', 'Wednesday')
-            ? createLeftoverFromMeal(tueDinner, 'Tuesday', 'dinner', getDiners('Wednesday', 'lunch'))
-            : { ...getFav('dish-caesar-salad'), mealType: 'lunch', isLeftover: false, isBatchCook: false, dinerCount: getDiners('Wednesday', 'lunch') },
-          dinner: { ...getFav('dish-fajitas-with-guacamole'), mealType: 'dinner', isLeftover: false, isBatchCook: false, dinerCount: getDiners('Wednesday', 'dinner') }
-        };
-      }
-      if (activeSet.has('Thursday')) {
-        const thuDinnerDiners = getDiners('Thursday', 'dinner');
-        const batchThu = canChain('Thursday', 'Friday');
-        newDays['Thursday'] = {
-          ...newDays['Thursday'],
-          lunch: { ...getFav('dish-pesto-pasta-bowl'), mealType: 'lunch', isLeftover: false, isBatchCook: false, dinerCount: getDiners('Thursday', 'lunch') },
-          dinner: { ...thuDinner, mealType: 'dinner', isLeftover: false, dinerCount: thuDinnerDiners, isBatchCook: batchThu, batchServings: batchThu ? thuDinnerDiners * 2 : thuDinnerDiners }
-        };
-      }
-      if (activeSet.has('Friday')) {
-        newDays['Friday'] = {
-          ...newDays['Friday'],
-          lunch: canChain('Thursday', 'Friday')
-            ? createLeftoverFromMeal(thuDinner, 'Thursday', 'dinner', getDiners('Friday', 'lunch'))
-            : { ...getFav('dish-veggie-sandwich'), mealType: 'lunch', isLeftover: false, isBatchCook: false, dinerCount: getDiners('Friday', 'lunch') },
-          dinner: { ...getFav('dish-oven-baked-salmon'), mealType: 'dinner', isLeftover: false, isBatchCook: false, dinerCount: getDiners('Friday', 'dinner') }
-        };
-      }
-      if (activeSet.has('Saturday')) {
-        const satDinnerDiners = getDiners('Saturday', 'dinner');
-        const batchSat = canChain('Saturday', 'Sunday');
-        newDays['Saturday'] = {
-          ...newDays['Saturday'],
-          lunch: { ...getFav('dish-shakshuka'), mealType: 'lunch', isLeftover: false, isBatchCook: false, dinerCount: getDiners('Saturday', 'lunch') },
-          dinner: { ...satDinner, mealType: 'dinner', isLeftover: false, dinerCount: satDinnerDiners, isBatchCook: batchSat, batchServings: batchSat ? satDinnerDiners * 2 : satDinnerDiners }
-        };
-      }
-      if (activeSet.has('Sunday')) {
-        newDays['Sunday'] = {
-          ...newDays['Sunday'],
-          lunch: canChain('Saturday', 'Sunday')
-            ? createLeftoverFromMeal(satDinner, 'Saturday', 'dinner', getDiners('Sunday', 'lunch'))
-            : { ...getFav('dish-vegetable-frittata'), mealType: 'lunch', isLeftover: false, isBatchCook: false, dinerCount: getDiners('Sunday', 'lunch') },
-          dinner: { ...getFav('dish-baked-lasagna'), mealType: 'dinner', isLeftover: false, isBatchCook: false, dinerCount: getDiners('Sunday', 'dinner') }
-        };
-      }
-
-      setPlan((prev) =>
-        hydrateWeeklyPlan({
-          ...prev,
-          days: sanitizeLeftoversForActiveDays(newDays, activeDays, recipes)
-        })
-      );
-      showToast(`Loaded favorites rotation across ${activeDays.length} active ${activeDays.length === 1 ? 'day' : 'days'}!`);
-      return;
-    }
-
-    if (preset === 'batch_leftovers') {
-      handleAutoBatchLeftovers();
-      return;
-    }
-
-    let orderedIds: string[] = [];
-    if (preset === 'quick') {
-      orderedIds = [
-        'dish-veggie-sandwich',
-        'dish-tabouleh-salad',
-        'dish-protein-tomato-pasta',
-        'dish-one-pan-udon',
-        'dish-cold-pasta-salad',
-        'dish-crunchy-cheese-veggie-wraps',
-        'dish-pesto-pasta-bowl'
-      ];
-      showToast('Applied "Quick 20m Diner" preset!');
-    } else if (preset === 'comfort') {
-      orderedIds = [
-        'dish-baked-lasagna',
-        'dish-burgers-oven-potato-wedges',
-        'dish-kasspatzle-side-salad',
-        'dish-spanish-lentils-chorizo',
-        'dish-loaded-potatoes-cheese-egg',
-        'dish-high-protein-veggie-pizza',
-        'dish-alpine-barley-soup'
-      ];
-      showToast('Applied "80s Griddle & Comfort" preset!');
-    } else {
-      orderedIds = [
-        'dish-fried-rice',
-        'dish-fish-sticks-potatoes-veggies',
-        'dish-caesar-salad',
-        'dish-russian-potato-salad',
-        'dish-savory-crepes',
-        'dish-huevos-rotos',
-        'dish-oven-baked-salmon'
-      ];
-      showToast('Applied "Balanced Diner Rotation" preset!');
-    }
-
-    const newDays = { ...plan.days };
-    activeDays.forEach((day, idx) => {
-      const recId1 = orderedIds[idx % orderedIds.length];
-      const recId2 = orderedIds[(idx + 2) % orderedIds.length];
-      const r1 = recipes.find((r) => r.id === recId1) || recipes[0];
-      const r2 = recipes.find((r) => r.id === recId2) || recipes[1];
-
-      newDays[day] = {
-        ...newDays[day],
-        lunch: { ...r1, mealType: 'lunch', isLeftover: false, isBatchCook: false, dinerCount: getDiners(day, 'lunch') },
-        dinner: { ...r2, mealType: 'dinner', isLeftover: false, isBatchCook: false, dinerCount: getDiners(day, 'dinner') }
-      };
-    });
-
-    setPlan((prev) =>
-      hydrateWeeklyPlan({
-        ...prev,
-        days: sanitizeLeftoversForActiveDays(newDays, activeDays, recipes)
-      })
-    );
+    const nextPriorities: PlanPriorityFlag[] = activePriorities.includes('expiring_pantry')
+      ? activePriorities
+      : [...activePriorities, 'expiring_pantry'];
+    setActivePriorities(nextPriorities);
+    handleApplyPriorities(nextPriorities);
   };
 
   // 10. Add & delete pantry items
@@ -979,11 +716,11 @@ export default function App() {
         <MarqueeBanner
           plan={plan}
           pantryItems={pantryItems}
-          activePreset={activePreset}
+          activePriorities={activePriorities}
+          onTogglePriority={handleTogglePriority}
+          onClearPriorities={handleClearPriorities}
+          onApplyPriorities={() => handleApplyPriorities()}
           onShuffleAll={handleShuffleAll}
-          onPrioritizeExpiring={handlePrioritizeExpiring}
-          onApplyPreset={handleApplyPreset}
-          onAutoBatchLeftovers={handleAutoBatchLeftovers}
           onOrganizeByCookTime={handleOrganizeByCookTime}
         />
 
