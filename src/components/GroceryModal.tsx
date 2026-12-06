@@ -2,6 +2,7 @@ import React, { useState } from 'react';
 import { X, ShoppingBag, Check, Copy, CheckSquare, Square, Layers, ListOrdered, AlertTriangle } from 'lucide-react';
 import { WeeklyPlan, PantryItem } from '../types';
 import { getAggregatedGroceryList, getItemizedGroceryList } from '../utils/groceryUtils';
+import { isPantryItemExpiring } from '../utils/pantryMatcher';
 
 interface GroceryModalProps {
   isOpen: boolean;
@@ -235,7 +236,7 @@ export const GroceryModal: React.FC<GroceryModalProps> = ({
                             {item.pantryStock && (
                               <div className="mt-1 flex items-center gap-1 text-[10px] text-amber-800 bg-amber-50 px-1.5 py-0.5 rounded border border-amber-200 font-mono">
                                 <span>Pantry stock: {item.pantryStock.quantity}</span>
-                                {item.pantryStock.daysUntilExpiry <= 3 && (
+                                {isPantryItemExpiring(item.pantryStock.item) && (
                                   <span className="text-red-700 font-bold flex items-center gap-0.5">
                                     <AlertTriangle className="w-2.5 h-2.5" />
                                     Expiring!

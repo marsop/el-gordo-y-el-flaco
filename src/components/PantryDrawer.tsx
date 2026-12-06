@@ -12,7 +12,7 @@ import {
   BookOpen
 } from 'lucide-react';
 import { PantryItem, WeeklyPlan, MasterIngredient, IngredientCategory } from '../types';
-import { isPantryItemPlanned } from '../utils/pantryMatcher';
+import { isPantryItemExpiring, isPantryItemPlanned } from '../utils/pantryMatcher';
 import { IngredientCombobox } from './IngredientCombobox';
 import { INITIAL_INGREDIENTS } from '../data/defaultIngredients';
 
@@ -259,18 +259,15 @@ export const PantryDrawer: React.FC<PantryDrawerProps> = ({
               ) : (
                 <div className="space-y-2">
                   {sortedItems.map((item) => {
-                    const isCritical = item.daysUntilExpiry <= 2;
-                    const isWarning = item.daysUntilExpiry > 2 && item.daysUntilExpiry <= 4;
+                    const isUrgent = isPantryItemExpiring(item);
                     const isMatched = isPantryItemPlanned(item, plan);
 
                     return (
                       <div
                         key={item.id}
                         className={`p-3 rounded-lg border flex items-center justify-between transition-colors ${
-                          isCritical
+                          isUrgent
                             ? 'border-red-300 bg-red-50/60'
-                            : isWarning
-                            ? 'border-amber-300 bg-amber-50/40'
                             : 'border-zinc-200 bg-zinc-50/50'
                         }`}
                       >
@@ -324,10 +321,8 @@ export const PantryDrawer: React.FC<PantryDrawerProps> = ({
                           <div className="text-right min-w-[70px]">
                             <span
                               className={`text-xs font-bold font-mono block ${
-                                isCritical
+                                isUrgent
                                   ? 'text-red-700 font-black'
-                                  : isWarning
-                                  ? 'text-amber-700'
                                   : 'text-zinc-600'
                               }`}
                             >

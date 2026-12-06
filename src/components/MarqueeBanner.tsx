@@ -1,6 +1,7 @@
 import React, { useState } from 'react';
 import { Shuffle, Sparkles, AlertTriangle, Users, Utensils, RotateCcw, Layers, Coffee, Star, Clock, Flame, ChevronDown, ChevronUp } from 'lucide-react';
 import { WeeklyPlan, PantryItem, getDefaultDinerCount, DAYS_OF_WEEK } from '../types';
+import { getExpiringPantryItems } from '../utils/pantryMatcher';
 
 interface MarqueeBannerProps {
   plan: WeeklyPlan;
@@ -61,7 +62,7 @@ export const MarqueeBanner: React.FC<MarqueeBannerProps> = ({
     }
   ];
   // Calculate stats (skip 0-diner meals)
-  const criticalItems = pantryItems.filter((i) => i.daysUntilExpiry <= 2);
+  const urgentItems = getExpiringPantryItems(pantryItems);
   let totalPrepTime = 0;
   let totalMeals = 0;
 
@@ -180,7 +181,7 @@ export const MarqueeBanner: React.FC<MarqueeBannerProps> = ({
                     className="w-full flex items-center justify-center gap-2 px-3 py-2 text-xs font-bold uppercase tracking-wider bg-amber-500 hover:bg-amber-400 text-zinc-950 rounded transition-colors font-['Oswald'] cursor-pointer shadow"
                   >
                     <AlertTriangle className="w-3.5 h-3.5 text-red-950" />
-                    <span>Prioritize Expiring Pantry ({criticalItems.length} Urgent)</span>
+                    <span>Prioritize Expiring Pantry ({urgentItems.length} Urgent)</span>
                   </button>
 
                   <button
