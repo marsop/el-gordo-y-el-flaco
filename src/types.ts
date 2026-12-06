@@ -19,6 +19,15 @@ export const DAYS_OF_WEEK: DayOfWeek[] = [
 
 export type MealType = 'lunch' | 'dinner';
 
+export type DinerCount = 0 | 1 | 2;
+
+export function getDefaultDinerCount(day: DayOfWeek, mealType: MealType): DinerCount {
+  if (mealType === 'dinner') return 2;
+  if (day === 'Monday') return 0;
+  if (day === 'Saturday' || day === 'Sunday') return 2;
+  return 1; // Tuesday through Friday lunch
+}
+
 export type IngredientCategory = 
   | 'Produce' 
   | 'Dairy & Eggs' 
@@ -72,7 +81,8 @@ export interface Meal {
   mealType: MealType;
   prepTime: number; // in mins
   cookTime: number; // in mins
-  servings: number; // default 2 (El Gordo & El Flaco)
+  servings: number; // base recipe servings, default 2 (El Gordo & El Flaco)
+  dinerCount?: DinerCount; // scheduled headcount for this meal slot: 0 (skipped), 1 (solo), or 2 (both)
   tags: string[];
   ingredients: Ingredient[];
   notes: string;

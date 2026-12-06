@@ -1,6 +1,6 @@
 import React, { useState } from 'react';
-import { X, Plus, Trash2, Save, ChefHat, RotateCcw, Layers } from 'lucide-react';
-import { Meal, Ingredient, MealType, LeftoverSuitability } from '../types';
+import { X, Plus, Trash2, Save, ChefHat, RotateCcw, Layers, Users } from 'lucide-react';
+import { Meal, Ingredient, DinerCount, LeftoverSuitability } from '../types';
 import { TagBadge } from './TagBadge';
 import { getTagDefinition, normalizeTagList } from '../utils/tagRegistry';
 
@@ -47,6 +47,7 @@ export const MealModal: React.FC<MealModalProps> = ({
   const [ingredients, setIngredients] = useState<Ingredient[]>(meal.ingredients);
 
   // Leftover & Batch cooking state
+  const [dinerCount, setDinerCount] = useState<DinerCount>(meal.dinerCount ?? 2);
   const [isLeftover, setIsLeftover] = useState(!!meal.isLeftover);
   const [isBatchCook, setIsBatchCook] = useState(!!meal.isBatchCook);
   const [leftoverSuitability, setLeftoverSuitability] = useState<LeftoverSuitability>(
@@ -120,9 +121,10 @@ export const MealModal: React.FC<MealModalProps> = ({
       flacoPortionNotes: flacoPortionNotes.trim(),
       tags: normalizeTagList(tags),
       ingredients,
+      dinerCount,
       isLeftover,
-      isBatchCook: isLeftover ? false : isBatchCook,
-      batchServings: isBatchCook ? 4 : 2,
+      isBatchCook: isLeftover || dinerCount === 0 ? false : isBatchCook,
+      batchServings: isBatchCook && dinerCount > 0 ? dinerCount * 2 : dinerCount,
       leftoverSuitability,
       reheatInstructions: reheatInstructions.trim()
     };
@@ -167,6 +169,44 @@ export const MealModal: React.FC<MealModalProps> = ({
               onChange={(e) => setTitle(e.target.value)}
               className="w-full px-3 py-2 bg-white border border-zinc-300 rounded focus:ring-2 focus:ring-red-500 focus:outline-none font-semibold text-zinc-900"
             />
+          </div>
+
+          {/* Diner Headcount Selector */}
+          <div className="p-3 bg-amber-50/70 border border-amber-200 rounded-lg flex flex-col sm:flex-row sm:items-center justify-between gap-2">
+            <div className="flex items-center gap-2">
+              <Users className="w-4 h-4 text-amber-700 shrink-0" />
+              <div>
+                <span className="font-bold uppercase tracking-wider text-zinc-900 font-['Oswald'] block">
+                  Diners for this Slot
+                </span>
+                <span className="text-[11px] text-zinc-600">
+                  0 skips cooking & groceries · 1 scales ingredients by half · 2 is full recipe
+                </span>
+              </div>
+            </div>
+            <div className="flex items-center gap-1 bg-white p-1 rounded border border-amber-300 shrink-0">
+              {([0, 1, 2] as DinerCount[]).map((count) => (
+                <button
+                  key={count}
+                  type="button"
+                  onClick={() => {
+                    setDinerCount(count);
+                    if (count === 0) setIsBatchCook(false);
+                  }}
+                  className={`px-3 py-1 rounded text-xs font-['Oswald'] uppercase font-bold transition-colors cursor-pointer ${
+                    dinerCount === count
+                      ? count === 0
+                        ? 'bg-zinc-800 text-white'
+                        : count === 1
+                        ? 'bg-amber-500 text-zinc-950'
+                        : 'bg-red-600 text-white'
+                      : 'text-zinc-600 hover:bg-zinc-100'
+                  }`}
+                >
+                  {count === 0 ? '0 (Off)' : count === 1 ? '1 Diner' : '2 Diners'}
+                </button>
+              ))}
+            </div>
           </div>
 
           {/* Leftover & Batch Preservation Settings */}

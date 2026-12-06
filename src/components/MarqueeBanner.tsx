@@ -1,6 +1,6 @@
 import React, { useState } from 'react';
 import { Shuffle, Sparkles, AlertTriangle, Users, Utensils, RotateCcw, Layers, Coffee, Star, Clock, Flame, ChevronDown, ChevronUp } from 'lucide-react';
-import { WeeklyPlan, PantryItem } from '../types';
+import { WeeklyPlan, PantryItem, getDefaultDinerCount, DAYS_OF_WEEK } from '../types';
 
 interface MarqueeBannerProps {
   plan: WeeklyPlan;
@@ -60,18 +60,27 @@ export const MarqueeBanner: React.FC<MarqueeBannerProps> = ({
       isFilled: true
     }
   ];
-  // Calculate stats
+  // Calculate stats (skip 0-diner meals)
   const criticalItems = pantryItems.filter((i) => i.daysUntilExpiry <= 2);
   let totalPrepTime = 0;
   let totalMeals = 0;
 
-  Object.values(plan.days).forEach((d) => {
-    totalPrepTime += d.lunch.prepTime + d.lunch.cookTime;
-    totalPrepTime += d.dinner.prepTime + d.dinner.cookTime;
-    totalMeals += 2;
+  DAYS_OF_WEEK.forEach((day) => {
+    const d = plan.days[day];
+    if (!d) return;
+    const lunchDiners = d.lunch.dinerCount ?? getDefaultDinerCount(day, 'lunch');
+    const dinnerDiners = d.dinner.dinerCount ?? getDefaultDinerCount(day, 'dinner');
+    if (lunchDiners > 0) {
+      totalPrepTime += d.lunch.prepTime + d.lunch.cookTime;
+      totalMeals += 1;
+    }
+    if (dinnerDiners > 0) {
+      totalPrepTime += d.dinner.prepTime + d.dinner.cookTime;
+      totalMeals += 1;
+    }
   });
 
-  const avgMinutesPerMeal = Math.round(totalPrepTime / totalMeals);
+  const avgMinutesPerMeal = totalMeals > 0 ? Math.round(totalPrepTime / totalMeals) : 0;
 
   return (
     <section className="relative overflow-hidden bg-zinc-900 border-b-4 border-amber-400 text-amber-50">
@@ -83,7 +92,7 @@ export const MarqueeBanner: React.FC<MarqueeBannerProps> = ({
           {/* Brand & Concept Hero */}
           <div className="space-y-2 max-w-2xl">
             <div className="flex items-center gap-2 text-xs font-bold uppercase tracking-widest text-amber-400 font-['Oswald']">
-              <span>2 Meals / Day for 2 People</span>
+              <span>Flexible 0–2 Diners / Meal · Weekly Planner</span>
             </div>
 
             <h1 className="text-3xl sm:text-4xl md:text-5xl font-black uppercase tracking-tight font-['Oswald'] text-white drop-shadow-sm">

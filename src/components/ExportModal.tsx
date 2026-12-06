@@ -1,6 +1,6 @@
 import React, { useState } from 'react';
 import { X, FileText, Download, Printer, Copy, Check, Table, FileSpreadsheet, Sparkles } from 'lucide-react';
-import { WeeklyPlan, DAYS_OF_WEEK, PantryItem } from '../types';
+import { WeeklyPlan, DAYS_OF_WEEK, PantryItem, getDefaultDinerCount } from '../types';
 import { exportToCSV, exportToMarkdown, generateMarkdown, triggerPrintPlan } from '../utils/exportUtils';
 
 interface ExportModalProps {
@@ -118,7 +118,7 @@ export const ExportModal: React.FC<ExportModalProps> = ({ isOpen, onClose, plan,
                       EL GORDO & EL FLACO
                     </h2>
                     <span className="text-[11px] font-mono text-zinc-600 uppercase block">
-                      Fast Food Diner Kitchen Dispatch · Weekly Meal Plan (2 Persons)
+                      Fast Food Diner Kitchen Dispatch · Weekly Meal Plan (0–2 Diners)
                     </span>
                   </div>
                   <div className="text-right">
@@ -137,14 +137,17 @@ export const ExportModal: React.FC<ExportModalProps> = ({ isOpen, onClose, plan,
                     <thead>
                       <tr className="bg-zinc-100 border-b border-zinc-400 font-['Oswald'] text-zinc-800 uppercase text-[11px]">
                         <th className="p-2 border-r border-zinc-300 w-28">Day</th>
-                        <th className="p-2 border-r border-zinc-300">☀️ Lunch (Serves 2)</th>
-                        <th className="p-2">🌙 Dinner (Serves 2)</th>
+                        <th className="p-2 border-r border-zinc-300">☀️ Lunch</th>
+                        <th className="p-2">🌙 Dinner</th>
                       </tr>
                     </thead>
                     <tbody className="divide-y divide-zinc-300">
                       {DAYS_OF_WEEK.map((day) => {
                         const dp = plan.days[day];
                         if (!dp) return null;
+                        const lunchDiners = dp.lunch.dinerCount ?? getDefaultDinerCount(day, 'lunch');
+                        const dinnerDiners = dp.dinner.dinerCount ?? getDefaultDinerCount(day, 'dinner');
+
                         return (
                           <tr key={day} className="hover:bg-amber-50/30">
                             <td className="p-2.5 font-bold font-['Oswald'] uppercase border-r border-zinc-300 text-zinc-900 align-top">
@@ -154,43 +157,79 @@ export const ExportModal: React.FC<ExportModalProps> = ({ isOpen, onClose, plan,
                               </span>
                             </td>
                             <td className="p-2.5 border-r border-zinc-300 align-top">
-                              <div className="flex items-center gap-1.5 flex-wrap">
-                                <span className="font-bold text-zinc-900">{dp.lunch.title}</span>
-                                {dp.lunch.isLeftover && (
-                                  <span className="text-[9px] font-black uppercase tracking-wider px-1.5 py-0.2 bg-teal-100 text-teal-800 rounded font-mono">
-                                    Leftover Reheat
+                              {lunchDiners === 0 ? (
+                                <div className="text-zinc-500 italic">
+                                  <span className="text-[9px] font-black uppercase tracking-wider px-1.5 py-0.2 bg-zinc-200 text-zinc-700 rounded font-mono not-italic mr-1.5">
+                                    0 Diners · Off
                                   </span>
-                                )}
-                                {dp.lunch.isBatchCook && (
-                                  <span className="text-[9px] font-black uppercase tracking-wider px-1.5 py-0.2 bg-amber-200 text-amber-950 border border-amber-400 rounded font-mono">
-                                    Double Batch (4 Servings)
+                                  No cooking / Dining out
+                                </div>
+                              ) : (
+                                <>
+                                  <div className="flex items-center gap-1.5 flex-wrap">
+                                    <span className="font-bold text-zinc-900">{dp.lunch.title}</span>
+                                    <span className={`text-[9px] font-black uppercase tracking-wider px-1.5 py-0.2 rounded font-mono ${
+                                      lunchDiners === 1 ? 'bg-amber-100 text-amber-900 border border-amber-300' : 'bg-zinc-100 text-zinc-700 border border-zinc-300'
+                                    }`}>
+                                      {lunchDiners === 1 ? '1 Diner' : '2 Diners'}
+                                    </span>
+                                    {dp.lunch.isLeftover && (
+                                      <span className="text-[9px] font-black uppercase tracking-wider px-1.5 py-0.2 bg-teal-100 text-teal-800 rounded font-mono">
+                                        Leftover Reheat
+                                      </span>
+                                    )}
+                                    {!dp.lunch.isLeftover && dp.lunch.isBatchCook && (
+                                      <span className="text-[9px] font-black uppercase tracking-wider px-1.5 py-0.2 bg-amber-200 text-amber-950 border border-amber-400 rounded font-mono">
+                                        Double Batch ({lunchDiners * 2} Servings)
+                                      </span>
+                                    )}
+                                  </div>
+                                  <span className="text-[10px] text-zinc-500 font-mono">
+                                    {dp.lunch.isLeftover 
+                                      ? '3m reheat · 0m active cooking' 
+                                      : `${dp.lunch.prepTime + dp.lunch.cookTime}m prep · ~${dp.lunch.calorieEstimate || 500} kcal`}
                                   </span>
-                                )}
-                              </div>
-                              <span className="text-[10px] text-zinc-500 font-mono">
-                                {dp.lunch.isLeftover 
-                                  ? '3m reheat · 0m active cooking' 
-                                  : `${dp.lunch.prepTime + dp.lunch.cookTime}m prep · ~${dp.lunch.calorieEstimate || 500} kcal`}
-                              </span>
-                              <p className="text-[11px] text-zinc-600 mt-1 italic">
-                                <strong>Gordo:</strong> {dp.lunch.gordoPortionNotes || 'Hearty portion'} | <strong>Flaco:</strong> {dp.lunch.flacoPortionNotes || 'Lean side'}
-                              </p>
+                                  {lunchDiners === 2 && (
+                                    <p className="text-[11px] text-zinc-600 mt-1 italic">
+                                      <strong>Gordo:</strong> {dp.lunch.gordoPortionNotes || 'Hearty portion'} | <strong>Flaco:</strong> {dp.lunch.flacoPortionNotes || 'Lean side'}
+                                    </p>
+                                  )}
+                                </>
+                              )}
                             </td>
                             <td className="p-2.5 align-top">
-                              <div className="flex items-center gap-1.5 flex-wrap">
-                                <span className="font-bold text-zinc-900">{dp.dinner.title}</span>
-                                {dp.dinner.isBatchCook && (
-                                  <span className="text-[9px] font-black uppercase tracking-wider px-1.5 py-0.2 bg-red-200 text-red-950 border border-red-400 rounded font-mono">
-                                    Double Batch (4 Servings)
+                              {dinnerDiners === 0 ? (
+                                <div className="text-zinc-500 italic">
+                                  <span className="text-[9px] font-black uppercase tracking-wider px-1.5 py-0.2 bg-zinc-200 text-zinc-700 rounded font-mono not-italic mr-1.5">
+                                    0 Diners · Off
                                   </span>
-                                )}
-                              </div>
-                              <span className="text-[10px] text-zinc-500 font-mono">
-                                {dp.dinner.prepTime + dp.dinner.cookTime}m prep · ~${dp.dinner.calorieEstimate || 600} kcal
-                              </span>
-                              <p className="text-[11px] text-zinc-600 mt-1 italic">
-                                <strong>Gordo:</strong> {dp.dinner.gordoPortionNotes || 'Hearty portion'} | <strong>Flaco:</strong> {dp.dinner.flacoPortionNotes || 'Lean side'}
-                              </p>
+                                  No cooking / Dining out
+                                </div>
+                              ) : (
+                                <>
+                                  <div className="flex items-center gap-1.5 flex-wrap">
+                                    <span className="font-bold text-zinc-900">{dp.dinner.title}</span>
+                                    <span className={`text-[9px] font-black uppercase tracking-wider px-1.5 py-0.2 rounded font-mono ${
+                                      dinnerDiners === 1 ? 'bg-amber-100 text-amber-900 border border-amber-300' : 'bg-zinc-100 text-zinc-700 border border-zinc-300'
+                                    }`}>
+                                      {dinnerDiners === 1 ? '1 Diner' : '2 Diners'}
+                                    </span>
+                                    {dp.dinner.isBatchCook && (
+                                      <span className="text-[9px] font-black uppercase tracking-wider px-1.5 py-0.2 bg-red-200 text-red-950 border border-red-400 rounded font-mono">
+                                        Double Batch ({dinnerDiners * 2} Servings)
+                                      </span>
+                                    )}
+                                  </div>
+                                  <span className="text-[10px] text-zinc-500 font-mono">
+                                    {dp.dinner.prepTime + dp.dinner.cookTime}m prep · ~{dp.dinner.calorieEstimate || 600} kcal
+                                  </span>
+                                  {dinnerDiners === 2 && (
+                                    <p className="text-[11px] text-zinc-600 mt-1 italic">
+                                      <strong>Gordo:</strong> {dp.dinner.gordoPortionNotes || 'Hearty portion'} | <strong>Flaco:</strong> {dp.dinner.flacoPortionNotes || 'Lean side'}
+                                    </p>
+                                  )}
+                                </>
+                              )}
                             </td>
                           </tr>
                         );

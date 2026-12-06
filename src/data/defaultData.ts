@@ -1,4 +1,4 @@
-import { DayOfWeek, DAYS_OF_WEEK, Meal, PantryItem, WeeklyPlan } from '../types';
+import { DayOfWeek, DAYS_OF_WEEK, DinerCount, Meal, PantryItem, WeeklyPlan } from '../types';
 import {
   ALL_RECIPES,
   RECIPE_CATALOG,
@@ -28,15 +28,19 @@ export const INITIAL_PANTRY_ITEMS: PantryItem[] = [
 export function createLeftoverFromMeal(
   sourceMeal: Meal,
   sourceDay: DayOfWeek,
-  sourceMealType: 'lunch' | 'dinner'
+  sourceMealType: 'lunch' | 'dinner',
+  dinerCount?: DinerCount
 ): Meal {
   return {
     ...sourceMeal,
     id: `leftover-${sourceMeal.id}-${Date.now()}`,
+    mealType: 'lunch',
+    dinerCount: dinerCount ?? sourceMeal.dinerCount ?? 2,
     title: `🔄 Leftover: ${sourceMeal.title.replace('for Two', '').replace('& Mixed Salad', '').trim()}`,
     prepTime: 3,
     cookTime: 0,
     isLeftover: true,
+    isBatchCook: false,
     sourceDay,
     sourceMealType,
     sourceMealTitle: sourceMeal.title,
@@ -62,10 +66,11 @@ export const INITIAL_WEEKLY_PLAN: WeeklyPlan = {
     Monday: {
       day: 'Monday',
       dateLabel: 'Oct 12',
-      lunch: { ...getFav('dish-vegetable-frittata'), mealType: 'lunch' }, // Vegetable Frittata
+      lunch: { ...getFav('dish-vegetable-frittata'), mealType: 'lunch', dinerCount: 0 }, // Skipped by default (0 diners)
       dinner: { 
         ...monDinnerDish, // Spanish Lentils with Chorizo
         mealType: 'dinner',
+        dinerCount: 2,
         isBatchCook: true,
         batchServings: 4,
         notes: 'Simmer a hearty double batch of Spanish Lentils! Saves Tuesday lunch with zero cooking.'
@@ -74,10 +79,11 @@ export const INITIAL_WEEKLY_PLAN: WeeklyPlan = {
     Tuesday: {
       day: 'Tuesday',
       dateLabel: 'Oct 13',
-      lunch: createLeftoverFromMeal(monDinnerDish, 'Monday', 'dinner'),
+      lunch: createLeftoverFromMeal(monDinnerDish, 'Monday', 'dinner', 1),
       dinner: { 
         ...tueDinnerDish, // Baked Lasagna
         mealType: 'dinner',
+        dinerCount: 2,
         isBatchCook: true,
         batchServings: 4,
         notes: 'Bake a 4-serving Lasagna tonight! Wednesday lunch will be an effortless reheat.'
@@ -86,16 +92,17 @@ export const INITIAL_WEEKLY_PLAN: WeeklyPlan = {
     Wednesday: {
       day: 'Wednesday',
       dateLabel: 'Oct 14',
-      lunch: createLeftoverFromMeal(tueDinnerDish, 'Tuesday', 'dinner'),
-      dinner: { ...getFav('dish-fajitas-with-guacamole'), mealType: 'dinner' } // Fajitas with Guacamole
+      lunch: createLeftoverFromMeal(tueDinnerDish, 'Tuesday', 'dinner', 1),
+      dinner: { ...getFav('dish-fajitas-with-guacamole'), mealType: 'dinner', dinerCount: 2 } // Fajitas with Guacamole
     },
     Thursday: {
       day: 'Thursday',
       dateLabel: 'Oct 15',
-      lunch: { ...getFav('dish-shakshuka'), mealType: 'lunch' }, // Shakshuka with warm bread
+      lunch: { ...getFav('dish-shakshuka'), mealType: 'lunch', dinerCount: 1 }, // Shakshuka with warm bread (1 diner)
       dinner: { 
         ...thuDinnerDish, // Red Lentil Mango Curry
         mealType: 'dinner',
+        dinerCount: 2,
         isBatchCook: true,
         batchServings: 4,
         notes: 'Simmer fragrant mango curry for 4! Spices meld overnight for Friday lunch.'
@@ -104,16 +111,17 @@ export const INITIAL_WEEKLY_PLAN: WeeklyPlan = {
     Friday: {
       day: 'Friday',
       dateLabel: 'Oct 16',
-      lunch: createLeftoverFromMeal(thuDinnerDish, 'Thursday', 'dinner'),
-      dinner: { ...getFav('dish-burgers-oven-potato-wedges'), mealType: 'dinner' } // Burgers with Oven Potato Wedges
+      lunch: createLeftoverFromMeal(thuDinnerDish, 'Thursday', 'dinner', 1),
+      dinner: { ...getFav('dish-burgers-oven-potato-wedges'), mealType: 'dinner', dinerCount: 2 } // Burgers with Oven Potato Wedges
     },
     Saturday: {
       day: 'Saturday',
       dateLabel: 'Oct 17',
-      lunch: { ...getFav('dish-crunchy-cheese-veggie-wraps'), mealType: 'lunch' }, // Crunchy Cheese & Veggie Wraps
+      lunch: { ...getFav('dish-crunchy-cheese-veggie-wraps'), mealType: 'lunch', dinerCount: 2 }, // Crunchy Cheese & Veggie Wraps
       dinner: { 
         ...satDinnerDish, // Kässpätzle with Side Salad
         mealType: 'dinner',
+        dinerCount: 2,
         isBatchCook: true,
         batchServings: 4,
         notes: 'Make a double batch of Alpine Kässpätzle! Leftovers warm up in skillet in 2 mins.'
@@ -122,8 +130,8 @@ export const INITIAL_WEEKLY_PLAN: WeeklyPlan = {
     Sunday: {
       day: 'Sunday',
       dateLabel: 'Oct 18',
-      lunch: createLeftoverFromMeal(satDinnerDish, 'Saturday', 'dinner'),
-      dinner: { ...getFav('dish-oven-baked-salmon'), mealType: 'dinner' } // Oven-Baked Salmon, Potatoes & Greens
+      lunch: createLeftoverFromMeal(satDinnerDish, 'Saturday', 'dinner', 2),
+      dinner: { ...getFav('dish-oven-baked-salmon'), mealType: 'dinner', dinerCount: 2 } // Oven-Baked Salmon, Potatoes & Greens
     }
   }
 };

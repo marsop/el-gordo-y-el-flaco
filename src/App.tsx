@@ -15,7 +15,7 @@ import {
   INITIAL_INGREDIENTS,
   createLeftoverFromMeal
 } from './data/defaultData';
-import { DayOfWeek, Meal, PantryItem, WeeklyPlan, DAYS_OF_WEEK, MasterIngredient } from './types';
+import { DayOfWeek, Meal, MealType, DinerCount, getDefaultDinerCount, PantryItem, WeeklyPlan, DAYS_OF_WEEK, MasterIngredient } from './types';
 import { getExpiringIngredientsForMeal } from './utils/pantryMatcher';
 import { normalizeMealTags, normalizeWeeklyPlan } from './utils/tagRegistry';
 import { Check, Info, Sparkles, ChefHat } from 'lucide-react';
@@ -137,19 +137,90 @@ export default function App() {
     if (!swappingTarget) return;
     const { day, mealType } = swappingTarget;
 
-    setPlan((prev) => ({
-      ...prev,
-      days: {
-        ...prev.days,
-        [day]: {
-          ...prev.days[day],
-          [mealType]: { ...normalizeMealTags(recipe), mealType, isLeftover: false }
+    setPlan((prev) => {
+      const existingDiners = prev.days[day][mealType].dinerCount ?? getDefaultDinerCount(day, mealType);
+      return {
+        ...prev,
+        days: {
+          ...prev.days,
+          [day]: {
+            ...prev.days[day],
+            [mealType]: {
+              ...normalizeMealTags(recipe),
+              mealType,
+              isLeftover: false,
+              dinerCount: existingDiners
+            }
+          }
         }
-      }
-    }));
+      };
+    });
 
     setSwappingTarget(null);
     showToast(`Updated ${day} ${mealType} to "${recipe.title}"!`);
+  };
+
+  // 1b. Change diner headcount (0, 1, or 2) for a meal spot
+  const handleChangeDiners = (day: DayOfWeek, mealType: MealType, count: DinerCount) => {
+    setPlan((prev) => {
+      const current = prev.days[day][mealType];
+      const isBatchCook = count === 0 ? false : !!current.isBatchCook;
+      return {
+        ...prev,
+        days: {
+          ...prev.days,
+          [day]: {
+            ...prev.days[day],
+            [mealType]: {
+              ...current,
+              dinerCount: count,
+              isBatchCook,
+              batchServings: isBatchCook ? count * 2 : count
+            }
+          }
+        }
+      };
+    });
+
+    const label =
+      count === 0
+        ? '0 diners (Skipped)'
+        : count === 1
+        ? '1 diner (Solo)'
+        : '2 diners';
+    showToast(`${day} ${mealType} set to ${label}.`);
+  };
+
+  // 1c. Reset all meal spots back to default weekly diner counts
+  const handleResetDefaultDiners = () => {
+    setPlan((prev) => {
+      const updatedDays = { ...prev.days };
+      DAYS_OF_WEEK.forEach((day) => {
+        const dp = updatedDays[day];
+        if (!dp) return;
+        const lunchDefault = getDefaultDinerCount(day, 'lunch');
+        const dinnerDefault = getDefaultDinerCount(day, 'dinner');
+        const lunchBatch = lunchDefault === 0 ? false : !!dp.lunch.isBatchCook;
+        const dinnerBatch = dinnerDefault === 0 ? false : !!dp.dinner.isBatchCook;
+        updatedDays[day] = {
+          ...dp,
+          lunch: {
+            ...dp.lunch,
+            dinerCount: lunchDefault,
+            isBatchCook: lunchBatch,
+            batchServings: lunchBatch ? lunchDefault * 2 : lunchDefault
+          },
+          dinner: {
+            ...dp.dinner,
+            dinerCount: dinnerDefault,
+            isBatchCook: dinnerBatch,
+            batchServings: dinnerBatch ? dinnerDefault * 2 : dinnerDefault
+          }
+        };
+      });
+      return { ...prev, days: updatedDays };
+    });
+    showToast('Reset weekly diners to default (Mon lunch 0, Tue–Fri lunch 1, Sat–Sun lunch 2, dinners 2).');
   };
 
   // 2. Save edited meal
@@ -157,16 +228,22 @@ export default function App() {
     if (!editingTarget) return;
     const { day, mealType } = editingTarget;
 
-    setPlan((prev) => ({
-      ...prev,
-      days: {
-        ...prev.days,
-        [day]: {
-          ...prev.days[day],
-          [mealType]: normalizeMealTags(updatedMeal)
+    setPlan((prev) => {
+      const existingDiners = prev.days[day][mealType].dinerCount ?? getDefaultDinerCount(day, mealType);
+      return {
+        ...prev,
+        days: {
+          ...prev.days,
+          [day]: {
+            ...prev.days[day],
+            [mealType]: {
+              ...normalizeMealTags(updatedMeal),
+              dinerCount: updatedMeal.dinerCount ?? existingDiners
+            }
+          }
         }
-      }
-    }));
+      };
+    });
 
     setEditingTarget(null);
     showToast(`Saved recipe details for ${day} ${mealType}!`);
@@ -175,10 +252,22 @@ export default function App() {
   // 3. Toggle Batch Cooking on a meal
   const handleToggleBatch = (day: DayOfWeek, mealType: 'lunch' | 'dinner') => {
     const currentMeal = plan.days[day][mealType];
+    const dinerCount = currentMeal.dinerCount ?? getDefaultDinerCount(day, mealType);
+    if (dinerCount === 0) {
+      showToast('Set at least 1 diner before batch cooking this meal.');
+      return;
+    }
+
     const willBeBatch = !currentMeal.isBatchCook;
+    const cookedServings = willBeBatch ? dinerCount * 2 : dinerCount;
 
     const dayIndex = DAYS_OF_WEEK.indexOf(day);
     const nextDay = DAYS_OF_WEEK[(dayIndex + 1) % DAYS_OF_WEEK.length];
+    const nextLunchDiners =
+      dayIndex < DAYS_OF_WEEK.length - 1
+        ? plan.days[nextDay].lunch.dinerCount ?? getDefaultDinerCount(nextDay, 'lunch')
+        : 0;
+    const willAutoFillNextLunch = mealType === 'dinner' && willBeBatch && dayIndex < DAYS_OF_WEEK.length - 1 && nextLunchDiners > 0;
 
     setPlan((prev) => {
       const updatedDays = { ...prev.days };
@@ -186,26 +275,31 @@ export default function App() {
         ...updatedDays[day],
         [mealType]: {
           ...currentMeal,
+          dinerCount,
           isBatchCook: willBeBatch,
-          batchServings: willBeBatch ? 4 : 2
+          batchServings: cookedServings
         }
       };
 
-      // If dinner is made into a double batch, automatically set tomorrow's lunch as leftovers!
-      if (mealType === 'dinner' && willBeBatch && dayIndex < DAYS_OF_WEEK.length - 1) {
+      // If dinner is made into a double batch and tomorrow's lunch is active, set tomorrow's lunch as leftovers
+      if (willAutoFillNextLunch) {
         updatedDays[nextDay] = {
           ...updatedDays[nextDay],
-          lunch: createLeftoverFromMeal(currentMeal, day, 'dinner')
+          lunch: createLeftoverFromMeal(currentMeal, day, 'dinner', nextLunchDiners)
         };
       }
 
       return { ...prev, days: updatedDays };
     });
 
-    if (willBeBatch && mealType === 'dinner' && dayIndex < DAYS_OF_WEEK.length - 1) {
-      showToast(`Double batch set! ${nextDay} lunch is now zero-effort leftovers.`);
+    if (willAutoFillNextLunch) {
+      showToast(`Double batch set (${cookedServings} servings)! ${nextDay} lunch is now zero-effort leftovers.`);
     } else {
-      showToast(willBeBatch ? `Set ${day} ${mealType} as double batch (4 servings)!` : `Reverted to 2 servings.`);
+      showToast(
+        willBeBatch
+          ? `Set ${day} ${mealType} as double batch (${cookedServings} servings)!`
+          : `Reverted to ${dinerCount} ${dinerCount === 1 ? 'serving' : 'servings'}.`
+      );
     }
   };
 
@@ -219,12 +313,20 @@ export default function App() {
 
     const previousDay = DAYS_OF_WEEK[dayIndex - 1];
     const previousDinner = plan.days[previousDay].dinner;
+    const prevDinnerDiners = previousDinner.dinerCount ?? getDefaultDinerCount(previousDay, 'dinner');
+    if (prevDinnerDiners === 0) {
+      showToast(`${previousDay} dinner is set to 0 diners. Add diners there first to make leftovers.`);
+      return;
+    }
+
+    const currentLunchDiners = plan.days[day].lunch.dinerCount ?? getDefaultDinerCount(day, 'lunch');
+    const targetLunchDiners: DinerCount = currentLunchDiners > 0 ? currentLunchDiners : 1;
 
     if (previousDinner.leftoverSuitability === 'cook_fresh_only') {
       showToast(`Warning: ${previousDinner.title} is best eaten fresh and does not preserve well.`);
     }
 
-    const leftoverMeal = createLeftoverFromMeal(previousDinner, previousDay, 'dinner');
+    const leftoverMeal = createLeftoverFromMeal(previousDinner, previousDay, 'dinner', targetLunchDiners);
 
     setPlan((prev) => {
       const updatedDays = { ...prev.days };
@@ -233,8 +335,9 @@ export default function App() {
         ...updatedDays[previousDay],
         dinner: {
           ...previousDinner,
+          dinerCount: prevDinnerDiners,
           isBatchCook: true,
-          batchServings: 4
+          batchServings: prevDinnerDiners * 2
         }
       };
       updatedDays[day] = {
@@ -254,43 +357,65 @@ export default function App() {
     const batchFriendly = recipes.filter((r) => r.leftoverSuitability === 'excellent' || r.leftoverSuitability === 'good');
     const freshOnly = recipes.filter((r) => r.leftoverSuitability === 'cook_fresh_only');
 
+    const getDiners = (day: DayOfWeek, mealType: MealType): DinerCount =>
+      plan.days[day]?.[mealType]?.dinerCount ?? getDefaultDinerCount(day, mealType);
+
     const newDays = { ...plan.days };
 
     // Mon Dinner -> Tue Lunch
     const monDinner = batchFriendly.find((r) => r.id === 'dish-spanish-lentils-chorizo') || batchFriendly[0];
-    newDays['Monday'].lunch = freshOnly.find((r) => r.id === 'dish-vegetable-frittata') || freshOnly[0] || recipes[1];
-    newDays['Monday'].dinner = { ...monDinner, isBatchCook: true, batchServings: 4 };
-    newDays['Tuesday'].lunch = createLeftoverFromMeal(monDinner, 'Monday', 'dinner');
-
-    // Tue Dinner -> Wed Lunch
+    const monDinnerDiners = getDiners('Monday', 'dinner');
+    newDays['Monday'] = {
+      ...newDays['Monday'],
+      lunch: { ...(freshOnly.find((r) => r.id === 'dish-vegetable-frittata') || freshOnly[0] || recipes[1]), mealType: 'lunch', dinerCount: getDiners('Monday', 'lunch') },
+      dinner: { ...monDinner, mealType: 'dinner', dinerCount: monDinnerDiners, isBatchCook: monDinnerDiners > 0, batchServings: monDinnerDiners * 2 }
+    };
     const tueDinner = batchFriendly.find((r) => r.id === 'dish-baked-lasagna') || batchFriendly[1];
-    newDays['Tuesday'].dinner = { ...tueDinner, isBatchCook: true, batchServings: 4 };
-    newDays['Wednesday'].lunch = createLeftoverFromMeal(tueDinner, 'Tuesday', 'dinner');
+    const tueDinnerDiners = getDiners('Tuesday', 'dinner');
+    newDays['Tuesday'] = {
+      ...newDays['Tuesday'],
+      lunch: createLeftoverFromMeal(monDinner, 'Monday', 'dinner', getDiners('Tuesday', 'lunch')),
+      dinner: { ...tueDinner, mealType: 'dinner', dinerCount: tueDinnerDiners, isBatchCook: tueDinnerDiners > 0, batchServings: tueDinnerDiners * 2 }
+    };
 
     // Wed Dinner -> Fresh skillet (Fajitas with Guacamole)
-    newDays['Wednesday'].dinner = recipes.find((r) => r.id === 'dish-fajitas-with-guacamole') || recipes[3];
+    newDays['Wednesday'] = {
+      ...newDays['Wednesday'],
+      lunch: createLeftoverFromMeal(tueDinner, 'Tuesday', 'dinner', getDiners('Wednesday', 'lunch')),
+      dinner: { ...(recipes.find((r) => r.id === 'dish-fajitas-with-guacamole') || recipes[3]), mealType: 'dinner', dinerCount: getDiners('Wednesday', 'dinner') }
+    };
 
-    // Thu Lunch: Shakshuka
-    newDays['Thursday'].lunch = recipes.find((r) => r.id === 'dish-shakshuka') || recipes[8];
-
-    // Thu Dinner -> Fri Lunch (Red Lentil Mango Curry)
+    // Thu Lunch: Shakshuka, Thu Dinner -> Fri Lunch (Red Lentil Mango Curry)
     const thuDinner = batchFriendly.find((r) => r.id === 'dish-red-lentil-mango-curry') || batchFriendly[2];
-    newDays['Thursday'].dinner = { ...thuDinner, isBatchCook: true, batchServings: 4 };
-    newDays['Friday'].lunch = createLeftoverFromMeal(thuDinner, 'Thursday', 'dinner');
+    const thuDinnerDiners = getDiners('Thursday', 'dinner');
+    newDays['Thursday'] = {
+      ...newDays['Thursday'],
+      lunch: { ...(recipes.find((r) => r.id === 'dish-shakshuka') || recipes[8]), mealType: 'lunch', dinerCount: getDiners('Thursday', 'lunch') },
+      dinner: { ...thuDinner, mealType: 'dinner', dinerCount: thuDinnerDiners, isBatchCook: thuDinnerDiners > 0, batchServings: thuDinnerDiners * 2 }
+    };
 
     // Fri Dinner: Burgers with Oven Potato Wedges
-    newDays['Friday'].dinner = recipes.find((r) => r.id === 'dish-burgers-oven-potato-wedges') || recipes[0];
+    newDays['Friday'] = {
+      ...newDays['Friday'],
+      lunch: createLeftoverFromMeal(thuDinner, 'Thursday', 'dinner', getDiners('Friday', 'lunch')),
+      dinner: { ...(recipes.find((r) => r.id === 'dish-burgers-oven-potato-wedges') || recipes[0]), mealType: 'dinner', dinerCount: getDiners('Friday', 'dinner') }
+    };
 
-    // Sat Lunch: Crunchy Cheese & Veggie Wraps
-    newDays['Saturday'].lunch = recipes.find((r) => r.id === 'dish-crunchy-cheese-veggie-wraps') || recipes[11];
-
-    // Sat Dinner -> Sun Lunch (Kässpätzle with Side Salad)
+    // Sat Lunch: Crunchy Cheese & Veggie Wraps, Sat Dinner -> Sun Lunch
     const satDinner = batchFriendly.find((r) => r.id === 'dish-kasspatzle-side-salad') || batchFriendly[3];
-    newDays['Saturday'].dinner = { ...satDinner, isBatchCook: true, batchServings: 4 };
-    newDays['Sunday'].lunch = createLeftoverFromMeal(satDinner, 'Saturday', 'dinner');
+    const satDinnerDiners = getDiners('Saturday', 'dinner');
+    newDays['Saturday'] = {
+      ...newDays['Saturday'],
+      lunch: { ...(recipes.find((r) => r.id === 'dish-crunchy-cheese-veggie-wraps') || recipes[11]), mealType: 'lunch', dinerCount: getDiners('Saturday', 'lunch') },
+      dinner: { ...satDinner, mealType: 'dinner', dinerCount: satDinnerDiners, isBatchCook: satDinnerDiners > 0, batchServings: satDinnerDiners * 2 }
+    };
 
     // Sun Dinner: Oven-Baked Salmon, Potatoes & Greens
-    newDays['Sunday'].dinner = recipes.find((r) => r.id === 'dish-oven-baked-salmon') || recipes[12];
+    newDays['Sunday'] = {
+      ...newDays['Sunday'],
+      lunch: createLeftoverFromMeal(satDinner, 'Saturday', 'dinner', getDiners('Sunday', 'lunch')),
+      dinner: { ...(recipes.find((r) => r.id === 'dish-oven-baked-salmon') || recipes[12]), mealType: 'dinner', dinerCount: getDiners('Sunday', 'dinner') }
+    };
 
     setPlan((prev) => normalizeWeeklyPlan({ ...prev, days: newDays }));
     showToast('Applied "Cook Once, Eat Twice" plan! 4 meals are zero-cooking reheats.');
@@ -304,17 +429,21 @@ export default function App() {
     const randomLunch = lunches[Math.floor(Math.random() * lunches.length)] || recipes[0];
     const randomDinner = dinners[Math.floor(Math.random() * dinners.length)] || recipes[1];
 
-    setPlan((prev) => normalizeWeeklyPlan({
-      ...prev,
-      days: {
-        ...prev.days,
-        [day]: {
-          ...prev.days[day],
-          lunch: { ...randomLunch, mealType: 'lunch', isLeftover: false },
-          dinner: { ...randomDinner, mealType: 'dinner' }
+    setPlan((prev) => {
+      const lunchDiners = prev.days[day].lunch.dinerCount ?? getDefaultDinerCount(day, 'lunch');
+      const dinnerDiners = prev.days[day].dinner.dinerCount ?? getDefaultDinerCount(day, 'dinner');
+      return normalizeWeeklyPlan({
+        ...prev,
+        days: {
+          ...prev.days,
+          [day]: {
+            ...prev.days[day],
+            lunch: { ...randomLunch, mealType: 'lunch', isLeftover: false, dinerCount: lunchDiners },
+            dinner: { ...randomDinner, mealType: 'dinner', dinerCount: dinnerDiners }
+          }
         }
-      }
-    }));
+      });
+    });
 
     showToast(`Shuffled lunch & dinner for ${day}!`);
   };
@@ -329,10 +458,12 @@ export default function App() {
     DAYS_OF_WEEK.forEach((day, index) => {
       const lunchPick = lunches[(index * 2) % lunches.length] || recipes[0];
       const dinnerPick = dinners[(index * 2 + 1) % dinners.length] || recipes[1];
+      const lunchDiners = newDays[day].lunch.dinerCount ?? getDefaultDinerCount(day, 'lunch');
+      const dinnerDiners = newDays[day].dinner.dinerCount ?? getDefaultDinerCount(day, 'dinner');
       newDays[day] = {
         ...newDays[day],
-        lunch: { ...lunchPick, mealType: 'lunch', isLeftover: false },
-        dinner: { ...dinnerPick, mealType: 'dinner' }
+        lunch: { ...lunchPick, mealType: 'lunch', isLeftover: false, dinerCount: lunchDiners },
+        dinner: { ...dinnerPick, mealType: 'dinner', dinerCount: dinnerDiners }
       };
     });
 
@@ -356,16 +487,46 @@ export default function App() {
     const dinnerExpiring = expiringRecipes.filter((r) => r.mealType === 'dinner');
 
     if (lunchExpiring[0]) {
-      newDays['Monday'].lunch = { ...lunchExpiring[0], mealType: 'lunch', isLeftover: false };
+      newDays['Monday'] = {
+        ...newDays['Monday'],
+        lunch: {
+          ...lunchExpiring[0],
+          mealType: 'lunch',
+          isLeftover: false,
+          dinerCount: newDays['Monday'].lunch.dinerCount ?? getDefaultDinerCount('Monday', 'lunch')
+        }
+      };
     }
     if (dinnerExpiring[0]) {
-      newDays['Monday'].dinner = { ...dinnerExpiring[0], mealType: 'dinner' };
+      newDays['Monday'] = {
+        ...newDays['Monday'],
+        dinner: {
+          ...dinnerExpiring[0],
+          mealType: 'dinner',
+          dinerCount: newDays['Monday'].dinner.dinerCount ?? getDefaultDinerCount('Monday', 'dinner')
+        }
+      };
     }
     if (lunchExpiring[1] || lunchExpiring[0]) {
-      newDays['Tuesday'].lunch = { ...(lunchExpiring[1] || lunchExpiring[0]), mealType: 'lunch', isLeftover: false };
+      newDays['Tuesday'] = {
+        ...newDays['Tuesday'],
+        lunch: {
+          ...(lunchExpiring[1] || lunchExpiring[0]),
+          mealType: 'lunch',
+          isLeftover: false,
+          dinerCount: newDays['Tuesday'].lunch.dinerCount ?? getDefaultDinerCount('Tuesday', 'lunch')
+        }
+      };
     }
     if (dinnerExpiring[1] || dinnerExpiring[0]) {
-      newDays['Tuesday'].dinner = { ...(dinnerExpiring[1] || dinnerExpiring[0]), mealType: 'dinner' };
+      newDays['Tuesday'] = {
+        ...newDays['Tuesday'],
+        dinner: {
+          ...(dinnerExpiring[1] || dinnerExpiring[0]),
+          mealType: 'dinner',
+          dinerCount: newDays['Tuesday'].dinner.dinerCount ?? getDefaultDinerCount('Tuesday', 'dinner')
+        }
+      };
     }
 
     setPlan((prev) => normalizeWeeklyPlan({ ...prev, days: newDays }));
@@ -380,6 +541,9 @@ export default function App() {
       setActivePreset(null);
     }
 
+    const getDiners = (day: DayOfWeek, mealType: MealType): DinerCount =>
+      plan.days[day]?.[mealType]?.dinerCount ?? getDefaultDinerCount(day, mealType);
+
     if (preset === 'favorites') {
       const getFav = (id: string) => recipes.find((r) => r.id === id) || recipes[0];
       const monDinner = getFav('dish-spanish-lentils-chorizo');
@@ -387,48 +551,53 @@ export default function App() {
       const thuDinner = getFav('dish-red-lentil-mango-curry');
       const satDinner = getFav('dish-kasspatzle-side-salad');
 
+      const monDinnerDiners = getDiners('Monday', 'dinner');
+      const tueDinnerDiners = getDiners('Tuesday', 'dinner');
+      const thuDinnerDiners = getDiners('Thursday', 'dinner');
+      const satDinnerDiners = getDiners('Saturday', 'dinner');
+
       const favDays = {
         Monday: {
           day: 'Monday' as DayOfWeek,
           dateLabel: plan.days['Monday'].dateLabel,
-          lunch: { ...getFav('dish-vegetable-frittata'), mealType: 'lunch' as const },
-          dinner: { ...monDinner, mealType: 'dinner' as const, isBatchCook: true, batchServings: 4 }
+          lunch: { ...getFav('dish-vegetable-frittata'), mealType: 'lunch' as const, dinerCount: getDiners('Monday', 'lunch') },
+          dinner: { ...monDinner, mealType: 'dinner' as const, dinerCount: monDinnerDiners, isBatchCook: monDinnerDiners > 0, batchServings: monDinnerDiners * 2 }
         },
         Tuesday: {
           day: 'Tuesday' as DayOfWeek,
           dateLabel: plan.days['Tuesday'].dateLabel,
-          lunch: createLeftoverFromMeal(monDinner, 'Monday', 'dinner'),
-          dinner: { ...tueDinner, mealType: 'dinner' as const, isBatchCook: true, batchServings: 4 }
+          lunch: createLeftoverFromMeal(monDinner, 'Monday', 'dinner', getDiners('Tuesday', 'lunch')),
+          dinner: { ...tueDinner, mealType: 'dinner' as const, dinerCount: tueDinnerDiners, isBatchCook: tueDinnerDiners > 0, batchServings: tueDinnerDiners * 2 }
         },
         Wednesday: {
           day: 'Wednesday' as DayOfWeek,
           dateLabel: plan.days['Wednesday'].dateLabel,
-          lunch: createLeftoverFromMeal(tueDinner, 'Tuesday', 'dinner'),
-          dinner: { ...getFav('dish-fajitas-with-guacamole'), mealType: 'dinner' as const }
+          lunch: createLeftoverFromMeal(tueDinner, 'Tuesday', 'dinner', getDiners('Wednesday', 'lunch')),
+          dinner: { ...getFav('dish-fajitas-with-guacamole'), mealType: 'dinner' as const, dinerCount: getDiners('Wednesday', 'dinner') }
         },
         Thursday: {
           day: 'Thursday' as DayOfWeek,
           dateLabel: plan.days['Thursday'].dateLabel,
-          lunch: { ...getFav('dish-shakshuka'), mealType: 'lunch' as const },
-          dinner: { ...thuDinner, mealType: 'dinner' as const, isBatchCook: true, batchServings: 4 }
+          lunch: { ...getFav('dish-shakshuka'), mealType: 'lunch' as const, dinerCount: getDiners('Thursday', 'lunch') },
+          dinner: { ...thuDinner, mealType: 'dinner' as const, dinerCount: thuDinnerDiners, isBatchCook: thuDinnerDiners > 0, batchServings: thuDinnerDiners * 2 }
         },
         Friday: {
           day: 'Friday' as DayOfWeek,
           dateLabel: plan.days['Friday'].dateLabel,
-          lunch: createLeftoverFromMeal(thuDinner, 'Thursday', 'dinner'),
-          dinner: { ...getFav('dish-burgers-oven-potato-wedges'), mealType: 'dinner' as const }
+          lunch: createLeftoverFromMeal(thuDinner, 'Thursday', 'dinner', getDiners('Friday', 'lunch')),
+          dinner: { ...getFav('dish-burgers-oven-potato-wedges'), mealType: 'dinner' as const, dinerCount: getDiners('Friday', 'dinner') }
         },
         Saturday: {
           day: 'Saturday' as DayOfWeek,
           dateLabel: plan.days['Saturday'].dateLabel,
-          lunch: { ...getFav('dish-crunchy-cheese-veggie-wraps'), mealType: 'lunch' as const },
-          dinner: { ...satDinner, mealType: 'dinner' as const, isBatchCook: true, batchServings: 4 }
+          lunch: { ...getFav('dish-crunchy-cheese-veggie-wraps'), mealType: 'lunch' as const, dinerCount: getDiners('Saturday', 'lunch') },
+          dinner: { ...satDinner, mealType: 'dinner' as const, dinerCount: satDinnerDiners, isBatchCook: satDinnerDiners > 0, batchServings: satDinnerDiners * 2 }
         },
         Sunday: {
           day: 'Sunday' as DayOfWeek,
           dateLabel: plan.days['Sunday'].dateLabel,
-          lunch: createLeftoverFromMeal(satDinner, 'Saturday', 'dinner'),
-          dinner: { ...getFav('dish-oven-baked-salmon'), mealType: 'dinner' as const }
+          lunch: createLeftoverFromMeal(satDinner, 'Saturday', 'dinner', getDiners('Sunday', 'lunch')),
+          dinner: { ...getFav('dish-oven-baked-salmon'), mealType: 'dinner' as const, dinerCount: getDiners('Sunday', 'dinner') }
         }
       };
 
@@ -487,8 +656,8 @@ export default function App() {
 
       newDays[day] = {
         ...newDays[day],
-        lunch: { ...r1, mealType: 'lunch', isLeftover: false },
-        dinner: { ...r2, mealType: 'dinner' }
+        lunch: { ...r1, mealType: 'lunch', isLeftover: false, dinerCount: getDiners(day, 'lunch') },
+        dinner: { ...r2, mealType: 'dinner', dinerCount: getDiners(day, 'dinner') }
       };
     });
 
@@ -564,6 +733,8 @@ export default function App() {
           onShuffleDay={handleShuffleDay}
           onToggleBatch={handleToggleBatch}
           onMakeLeftover={handleMakeLeftover}
+          onChangeDiners={handleChangeDiners}
+          onResetDefaultDiners={handleResetDefaultDiners}
         />
       </main>
 
@@ -647,16 +818,25 @@ export default function App() {
         recipes={recipes}
         plan={plan}
         onScheduleMeal={(meal, day, mealType) => {
-          setPlan((prev) => ({
-            ...prev,
-            days: {
-              ...prev.days,
-              [day]: {
-                ...prev.days[day],
-                [mealType]: { ...meal, mealType, isLeftover: false }
+          setPlan((prev) => {
+            const currentDiners = prev.days[day][mealType].dinerCount ?? getDefaultDinerCount(day, mealType);
+            const targetDiners: DinerCount = currentDiners === 0 ? (mealType === 'dinner' ? 2 : 1) : currentDiners;
+            return {
+              ...prev,
+              days: {
+                ...prev.days,
+                [day]: {
+                  ...prev.days[day],
+                  [mealType]: {
+                    ...normalizeMealTags(meal),
+                    mealType,
+                    isLeftover: false,
+                    dinerCount: targetDiners
+                  }
+                }
               }
-            }
-          }));
+            };
+          });
           setIsAllMealsOpen(false);
           showToast(`Scheduled "${meal.title}" into ${day} ${mealType}!`);
         }}

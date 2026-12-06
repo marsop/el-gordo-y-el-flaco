@@ -1,4 +1,4 @@
-import { TagDefinition, Meal, WeeklyPlan } from '../types';
+import { TagDefinition, Meal, WeeklyPlan, getDefaultDinerCount } from '../types';
 
 /**
  * Canonical Tag Registry for El Gordo & El Flaco
@@ -625,10 +625,18 @@ export function normalizeWeeklyPlan(plan: WeeklyPlan): WeeklyPlan {
   for (const day of Object.keys(days) as (keyof typeof days)[]) {
     const dayPlan = days[day];
     if (dayPlan) {
+      const normalizedLunch = normalizeMealTags(dayPlan.lunch);
+      const normalizedDinner = normalizeMealTags(dayPlan.dinner);
       days[day] = {
         ...dayPlan,
-        lunch: normalizeMealTags(dayPlan.lunch),
-        dinner: normalizeMealTags(dayPlan.dinner)
+        lunch: {
+          ...normalizedLunch,
+          dinerCount: normalizedLunch.dinerCount ?? getDefaultDinerCount(day, 'lunch')
+        },
+        dinner: {
+          ...normalizedDinner,
+          dinerCount: normalizedDinner.dinerCount ?? getDefaultDinerCount(day, 'dinner')
+        }
       };
     }
   }

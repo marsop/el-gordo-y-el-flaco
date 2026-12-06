@@ -44,7 +44,7 @@ export const GroceryModal: React.FC<GroceryModalProps> = ({
   const checkedCount = Object.values(checkedItems).filter(Boolean).length;
 
   const handleCopy = () => {
-    const lines = [`🛒 EL GORDO & EL FLACO — 2-PERSON GROCERY LIST (${plan.weekName})\n`];
+    const lines = [`🛒 EL GORDO & EL FLACO — WEEKLY GROCERY LIST (${plan.weekName})\n`];
 
     if (viewMode === 'consolidated') {
       Object.entries(aggregated).forEach(([cat, items]) => {
@@ -54,7 +54,7 @@ export const GroceryModal: React.FC<GroceryModalProps> = ({
           const isDone = checkedItems[item.id] ? '[x]' : '[ ]';
           const qtyPrefix = item.totalCount > 1 ? `${item.totalCount}× ` : '';
           const sources = item.sources
-            .map((s) => `${s.day.slice(0, 3)} ${s.mealType}${s.isBatchCook ? ' (×2 batch)' : ''}`)
+            .map((s) => `${s.day.slice(0, 3)} ${s.mealType}${s.dinerCount === 1 ? ' (1p)' : ''}${s.isBatchCook ? ' (×2 batch)' : ''}`)
             .join(', ');
           const pantryNote = item.pantryStock ? ` [In pantry: ${item.pantryStock.quantity}]` : '';
           lines.push(`${isDone} ${qtyPrefix}${item.name} (${item.displayAmount}) — ${sources}${pantryNote}`);
@@ -67,8 +67,9 @@ export const GroceryModal: React.FC<GroceryModalProps> = ({
         lines.push(`## ${cat}`);
         items.forEach((item) => {
           const isDone = checkedItems[item.id] ? '[x]' : '[ ]';
+          const dinerTag = item.dinerCount === 1 ? ' (1 Diner)' : '';
           const batchTag = item.isBatchCook ? ' (Double Batch)' : '';
-          lines.push(`${isDone} ${item.name} (${item.amount}) — ${item.day} ${item.mealType}${batchTag}`);
+          lines.push(`${isDone} ${item.name} (${item.amount}) — ${item.day} ${item.mealType}${dinerTag}${batchTag}`);
         });
         lines.push('');
       });
@@ -90,10 +91,10 @@ export const GroceryModal: React.FC<GroceryModalProps> = ({
             </div>
             <div>
               <h3 className="text-xl font-black uppercase tracking-wider font-['Oswald'] text-white">
-                Weekly Grocery List (2 Diners)
+                Weekly Grocery List
               </h3>
               <p className="text-xs text-zinc-400">
-                Calculated from weekly meals · Multipliers & batch quantities aggregated.
+                Scaled by diners (0 skipped, 1 solo, 2 duo) · Batch cook multipliers aggregated.
               </p>
             </div>
           </div>
@@ -224,6 +225,7 @@ export const GroceryModal: React.FC<GroceryModalProps> = ({
                                   className="bg-zinc-100 px-1 py-0.2 rounded border border-zinc-200 text-zinc-600"
                                 >
                                   {s.day.slice(0, 3)} {s.mealType === 'lunch' ? 'Lunch' : 'Dinner'}
+                                  {s.dinerCount === 1 ? ' (1p)' : ''}
                                   {s.isBatchCook ? ' (×2)' : ''}
                                 </span>
                               ))}
@@ -297,6 +299,11 @@ export const GroceryModal: React.FC<GroceryModalProps> = ({
                               <span className="font-semibold text-zinc-700">
                                 {item.day} {item.mealType.toUpperCase()}
                               </span>
+                              {item.dinerCount === 1 && (
+                                <span className="bg-amber-100 text-amber-900 px-1 rounded text-[9px] font-bold">
+                                  1 Diner
+                                </span>
+                              )}
                               {item.isBatchCook && (
                                 <span className="bg-amber-100 text-amber-800 px-1 rounded text-[9px] font-bold">
                                   Double Batch (×2)

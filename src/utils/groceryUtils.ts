@@ -1,4 +1,4 @@
-import { DayOfWeek, DAYS_OF_WEEK, Ingredient, Meal, PantryItem, WeeklyPlan } from '../types';
+import { DayOfWeek, DAYS_OF_WEEK, DinerCount, getDefaultDinerCount, Ingredient, Meal, PantryItem, WeeklyPlan } from '../types';
 import { isIngredientMatchingPantryItem } from './pantryMatcher';
 
 export interface IngredientSource {
@@ -8,6 +8,7 @@ export interface IngredientSource {
   originalAmount: string;
   calculatedAmount: string;
   isBatchCook: boolean;
+  dinerCount: DinerCount;
   multiplier: number;
 }
 
@@ -38,6 +39,7 @@ export interface ItemizedGroceryItem {
   mealType: 'lunch' | 'dinner';
   mealTitle: string;
   isBatchCook: boolean;
+  dinerCount: DinerCount;
   isExpiring?: boolean;
 }
 
@@ -233,14 +235,38 @@ function combineParsedAmounts(parts: ParsedAmountPart[]): string {
   return resultSegments.join(' + ');
 }
 
+export function getMealServingMultiplier(meal: Meal, day?: DayOfWeek): number {
+  const diners: DinerCount = meal.dinerCount ?? (day ? getDefaultDinerCount(day, meal.mealType) : 2);
+  if (diners === 0) return 0;
+  const baseServings = meal.servings > 0 ? meal.servings : 2;
+  const effectiveServings = !meal.isLeftover && meal.isBatchCook ? diners * 2 : diners;
+  return effectiveServings / baseServings;
+}
+
+export function getMealGroceryMultiplier(meal: Meal, day?: DayOfWeek): number {
+  if (meal.isLeftover) return 0;
+  return getMealServingMultiplier(meal, day);
+}
+
+export function formatScaledIngredientAmount(rawAmount: string, multiplier: number): string {
+  if (multiplier === 1) return rawAmount;
+  const parsed = parseAmount(rawAmount, multiplier);
+  if (parsed.value !== null) {
+    return `${formatNumber(parsed.value)}${parsed.unit ? ` ${formatUnit(parsed.unit, parsed.value)}` : ''}${parsed.suffix ? ` ${parsed.suffix}` : ''}`.trim();
+  }
+  if (multiplier === 0.5) return `${rawAmount} (½×)`;
+  if (multiplier > 1) return `${rawAmount} (×${formatNumber(multiplier)})`;
+  return rawAmount;
+}
+
 export interface GroceryExtractionOptions {
   pantryItems?: PantryItem[];
 }
 
 /**
  * Extracts and aggregates all required grocery ingredients across the weekly plan.
- * Strictly skips leftover meals (reheats) since their ingredients were already accounted
- * for during batch cooking. Double batch cooks (isBatchCook = true) count with multiplier 2.
+ * Strictly skips leftover meals (reheats) and 0-diner (skipped) slots.
+ * Scales quantities by headcount (1 diner = 0.5x, 2 diners = 1x) and batch cook (x2).
  */
 export function getAggregatedGroceryList(
   plan: WeeklyPlan,
@@ -253,17 +279,18 @@ export function getAggregatedGroceryList(
     const dp = plan.days[day];
     if (!dp) return;
 
-    // Both lunch and dinner can potentially be leftovers; skip leftovers
-    const mealsToShop: { meal: Meal; mealType: 'lunch' | 'dinner' }[] = [];
-    if (!dp.lunch.isLeftover) {
-      mealsToShop.push({ meal: dp.lunch, mealType: 'lunch' });
-    }
-    if (!dp.dinner.isLeftover) {
-      mealsToShop.push({ meal: dp.dinner, mealType: 'dinner' });
-    }
+    const mealsToShop: { meal: Meal; mealType: 'lunch' | 'dinner'; dinerCount: DinerCount; multiplier: number }[] = [];
+    (['lunch', 'dinner'] as const).forEach((mealType) => {
+      const meal = dp[mealType];
+      const dinerCount: DinerCount = meal.dinerCount ?? getDefaultDinerCount(day, mealType);
+      const multiplier = getMealGroceryMultiplier({ ...meal, dinerCount }, day);
+      if (multiplier > 0) {
+        mealsToShop.push({ meal, mealType, dinerCount, multiplier });
+      }
+    });
 
-    mealsToShop.forEach(({ meal, mealType }) => {
-      const multiplier = meal.isBatchCook ? 2 : 1;
+    mealsToShop.forEach(({ meal, mealType, dinerCount, multiplier }) => {
+      const slotWeight = meal.isBatchCook ? 2 : 1;
 
       meal.ingredients.forEach((ing) => {
         const cat = ing.category || 'Pantry';
@@ -274,10 +301,7 @@ export function getAggregatedGroceryList(
           (item) => item.name.trim().toLowerCase() === normalizedName
         );
 
-        const parsed = parseAmount(ing.amount, multiplier);
-        const calculatedAmount = parsed.value !== null
-          ? `${formatNumber(parsed.value)}${parsed.unit ? ` ${formatUnit(parsed.unit, parsed.value)}` : ''}${parsed.suffix ? ` ${parsed.suffix}` : ''}`.trim()
-          : multiplier > 1 ? `${ing.amount} (×${multiplier} batch)` : ing.amount;
+        const calculatedAmount = formatScaledIngredientAmount(ing.amount, multiplier);
 
         const source: IngredientSource = {
           day,
@@ -286,11 +310,12 @@ export function getAggregatedGroceryList(
           originalAmount: ing.amount,
           calculatedAmount,
           isBatchCook: !!meal.isBatchCook,
+          dinerCount,
           multiplier
         };
 
         if (existingItem) {
-          existingItem.occurrences += multiplier;
+          existingItem.occurrences += slotWeight;
           existingItem.sources.push(source);
           if (ing.isExpiring) existingItem.isExpiring = true;
         } else {
@@ -313,8 +338,8 @@ export function getAggregatedGroceryList(
             id: `${cat}-${normalizedName}`,
             name: ing.name.trim(),
             category: cat,
-            totalCount: multiplier,
-            occurrences: multiplier,
+            totalCount: slotWeight,
+            occurrences: slotWeight,
             totalQuantity: null,
             unit: null,
             displayAmount: '',
@@ -383,20 +408,22 @@ export function getItemizedGroceryList(
     const dp = plan.days[day];
     if (!dp) return;
 
-    const mealsToShop: { meal: Meal; mealType: 'lunch' | 'dinner' }[] = [];
-    if (!dp.lunch.isLeftover) mealsToShop.push({ meal: dp.lunch, mealType: 'lunch' });
-    if (!dp.dinner.isLeftover) mealsToShop.push({ meal: dp.dinner, mealType: 'dinner' });
+    const mealsToShop: { meal: Meal; mealType: 'lunch' | 'dinner'; dinerCount: DinerCount; multiplier: number }[] = [];
+    (['lunch', 'dinner'] as const).forEach((mealType) => {
+      const meal = dp[mealType];
+      const dinerCount: DinerCount = meal.dinerCount ?? getDefaultDinerCount(day, mealType);
+      const multiplier = getMealGroceryMultiplier({ ...meal, dinerCount }, day);
+      if (multiplier > 0) {
+        mealsToShop.push({ meal, mealType, dinerCount, multiplier });
+      }
+    });
 
-    mealsToShop.forEach(({ meal, mealType }) => {
-      const multiplier = meal.isBatchCook ? 2 : 1;
+    mealsToShop.forEach(({ meal, mealType, dinerCount, multiplier }) => {
       meal.ingredients.forEach((ing, idx) => {
         const cat = ing.category || 'Pantry';
         if (!result[cat]) result[cat] = [];
 
-        const parsed = parseAmount(ing.amount, multiplier);
-        const amountDisplay = parsed.value !== null
-          ? `${formatNumber(parsed.value)}${parsed.unit ? ` ${formatUnit(parsed.unit, parsed.value)}` : ''}${parsed.suffix ? ` ${parsed.suffix}` : ''}`.trim()
-          : multiplier > 1 ? `${ing.amount} (×${multiplier} batch)` : ing.amount;
+        const amountDisplay = formatScaledIngredientAmount(ing.amount, multiplier);
 
         result[cat].push({
           id: `${cat}-${day}-${mealType}-${ing.name}-${idx}`,
@@ -407,6 +434,7 @@ export function getItemizedGroceryList(
           mealType,
           mealTitle: meal.title,
           isBatchCook: !!meal.isBatchCook,
+          dinerCount,
           isExpiring: ing.isExpiring
         });
       });
