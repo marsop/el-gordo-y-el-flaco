@@ -16,7 +16,7 @@ import {
   createLeftoverFromMeal
 } from './data/defaultData';
 import { DayOfWeek, Meal, MealType, DinerCount, getDefaultDinerCount, PantryItem, WeeklyPlan, DAYS_OF_WEEK, MasterIngredient } from './types';
-import { getExpiringIngredientsForMeal } from './utils/pantryMatcher';
+import { getExpiringIngredientsForMeal, getExpiringPantryItems } from './utils/pantryMatcher';
 import { normalizeMealTags, normalizeWeeklyPlan } from './utils/tagRegistry';
 import { Check, Info, Sparkles, ChefHat } from 'lucide-react';
 
@@ -685,7 +685,7 @@ export default function App() {
     );
   };
 
-  const urgentPantryCount = pantryItems.filter((i) => i.daysUntilExpiry <= 2).length;
+  const urgentPantryCount = getExpiringPantryItems(pantryItems).length;
 
   return (
     <div className="min-h-screen flex flex-col bg-amber-50/40 text-zinc-900 font-['Plus_Jakarta_Sans']">
