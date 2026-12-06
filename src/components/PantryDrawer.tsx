@@ -226,7 +226,7 @@ export const PantryDrawer: React.FC<PantryDrawerProps> = ({
             {/* Action Callout */}
             <div className="px-6 py-3 bg-amber-50 border-b border-amber-200 flex items-center justify-between gap-3 shrink-0">
               <div className="text-xs text-amber-900 leading-tight">
-                <span className="font-bold">Pantry Salvage Mode:</span> Swaps dishes into your first active plan days to consume critical stock first.
+                <span className="font-bold">Pantry Salvage Mode:</span> Prioritizes expiring pantry stock across your active plan days alongside your active priority flags.
               </div>
               <button
                 onClick={onPrioritizeExpiring}

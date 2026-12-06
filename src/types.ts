@@ -107,6 +107,31 @@ export type SpeedTag = 'Quick' | 'Standard' | 'Slow Burn';
 export type SeasonTag = 'All Year' | 'Summer' | 'Winter';
 export type ServingTemp = 'warm' | 'cold';
 
+export type PlanPriorityFlag =
+  | 'favorites'
+  | 'batch_leftovers'
+  | 'quick'
+  | 'comfort'
+  | 'expiring_pantry'
+  | 'weekend_slow_burn'
+  | 'warm'
+  | 'cold';
+
+export const ALL_PRIORITY_FLAGS: PlanPriorityFlag[] = [
+  'favorites',
+  'batch_leftovers',
+  'quick',
+  'comfort',
+  'expiring_pantry',
+  'weekend_slow_burn',
+  'warm',
+  'cold',
+];
+
+export function isValidPriorityFlag(value: unknown): value is PlanPriorityFlag {
+  return typeof value === 'string' && ALL_PRIORITY_FLAGS.includes(value as PlanPriorityFlag);
+}
+
 export interface TagDefinition {
   id: string; // Normalized slug, e.g. 'high-protein'
   label: string; // Display label, e.g. 'High Protein'
