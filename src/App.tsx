@@ -666,9 +666,17 @@ export default function App() {
 
   // 10. Add & delete pantry items
   const handleAddPantryItem = (item: Omit<PantryItem, 'id'>) => {
+    const canonical = availableIngredients.find(
+      (ing) => ing.name.toLowerCase() === item.name.trim().toLowerCase()
+    );
+    if (!canonical) return;
+
     const newItem: PantryItem = {
-      ...item,
-      id: `p-${Date.now()}`
+      id: `p-${Date.now()}`,
+      name: canonical.name,
+      category: canonical.category,
+      quantity: canonical.defaultQuantity || '1 portion',
+      daysUntilExpiry: item.daysUntilExpiry
     };
     setPantryItems((prev) => [newItem, ...prev]);
     showToast(`Added "${newItem.name}" to expiry tracker!`);
@@ -679,9 +687,11 @@ export default function App() {
     showToast('Removed item from pantry.');
   };
 
-  const handleUpdatePantryItem = (id: string, updates: Partial<PantryItem>) => {
+  const handleUpdatePantryItem = (id: string, updates: Pick<PantryItem, 'daysUntilExpiry'>) => {
     setPantryItems((prev) =>
-      prev.map((item) => (item.id === id ? { ...item, ...updates } : item))
+      prev.map((item) =>
+        item.id === id ? { ...item, daysUntilExpiry: updates.daysUntilExpiry } : item
+      )
     );
   };
 

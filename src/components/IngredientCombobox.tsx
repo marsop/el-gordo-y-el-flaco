@@ -54,7 +54,7 @@ export const IngredientCombobox: React.FC<IngredientComboboxProps> = ({
   value,
   onChange,
   onSelectIngredient,
-  placeholder = 'Select or type ingredient (e.g. Avocado)...',
+  placeholder = 'Select dish ingredient (e.g. Avocado)...',
   categoryFilter,
   disabled = false,
   dropdownPosition = 'top'
@@ -312,7 +312,10 @@ export const IngredientCombobox: React.FC<IngredientComboboxProps> = ({
             ) : (
               <li className="p-4 text-center text-xs text-zinc-500">
                 <Search className="w-4 h-4 mx-auto mb-1 text-zinc-400" />
-                <p>No ingredient found matching &quot;{value}&quot;.</p>
+                <p>No catalog ingredient matching &quot;{value}&quot;.</p>
+                <p className="text-[10px] text-zinc-400 mt-0.5">
+                  Choose an ingredient from the fixed dish catalog.
+                </p>
               </li>
             )}
           </ul>

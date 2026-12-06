@@ -9,7 +9,7 @@ import {
   Search, 
   Sparkles,
   ArrowRight,
-  BookOpen
+  Lock
 } from 'lucide-react';
 import { PantryItem, WeeklyPlan, MasterIngredient, IngredientCategory } from '../types';
 import { isPantryItemExpiring, isPantryItemPlanned } from '../utils/pantryMatcher';
@@ -23,7 +23,7 @@ interface PantryDrawerProps {
   availableIngredients?: MasterIngredient[];
   onAddPantryItem: (item: Omit<PantryItem, 'id'>) => void;
   onDeletePantryItem: (id: string) => void;
-  onUpdatePantryItem?: (id: string, updates: Partial<PantryItem>) => void;
+  onUpdatePantryItem?: (id: string, updates: Pick<PantryItem, 'daysUntilExpiry'>) => void;
   onPrioritizeExpiring: () => void;
   plan: WeeklyPlan;
 }
@@ -78,11 +78,10 @@ export const PantryDrawer: React.FC<PantryDrawerProps> = ({
   // Navigation tabs: 'expiring' = active soon-to-expire inventory; 'ingredients' = separate master ingredients catalog
   const [activeTab, setActiveTab] = useState<'expiring' | 'ingredients'>('expiring');
 
-  // Log expiring item form state
-  const [name, setName] = useState('');
-  const [quantity, setQuantity] = useState('');
+  // Log expiring item form state (category & size are derived read-only from canonical ingredient)
+  const [searchText, setSearchText] = useState('');
+  const [selectedIngredient, setSelectedIngredient] = useState<MasterIngredient | null>(null);
   const [daysUntilExpiry, setDaysUntilExpiry] = useState<number>(2);
-  const [category, setCategory] = useState<IngredientCategory>('Produce');
 
   // Master ingredients list filter state
   const [ingSearch, setIngSearch] = useState('');
@@ -92,11 +91,8 @@ export const PantryDrawer: React.FC<PantryDrawerProps> = ({
   const [recentlyAddedId, setRecentlyAddedId] = useState<string | null>(null);
 
   const handleSelectIngredient = (ingredient: MasterIngredient) => {
-    setName(ingredient.name);
-    setCategory(ingredient.category);
-    if (!quantity && ingredient.defaultQuantity) {
-      setQuantity(ingredient.defaultQuantity);
-    }
+    setSelectedIngredient(ingredient);
+    setSearchText(ingredient.name);
     if (ingredient.defaultDaysUntilExpiry !== undefined) {
       setDaysUntilExpiry(ingredient.defaultDaysUntilExpiry);
     }
@@ -104,17 +100,17 @@ export const PantryDrawer: React.FC<PantryDrawerProps> = ({
 
   const handleAdd = (e: React.FormEvent) => {
     e.preventDefault();
-    if (!name.trim()) return;
-    const trimmedName = name.trim();
+    if (!selectedIngredient) return;
+    const parsedDays = Number.isFinite(daysUntilExpiry) ? daysUntilExpiry : 2;
     onAddPantryItem({
-      name: trimmedName,
-      quantity: quantity.trim() || '1 portion',
-      daysUntilExpiry: Number(daysUntilExpiry) || 2,
-      category
+      name: selectedIngredient.name,
+      quantity: selectedIngredient.defaultQuantity || '1 portion',
+      daysUntilExpiry: parsedDays,
+      category: selectedIngredient.category
     });
 
-    setName('');
-    setQuantity('');
+    setSearchText('');
+    setSelectedIngredient(null);
     setDaysUntilExpiry(2);
   };
 
@@ -365,52 +361,24 @@ export const PantryDrawer: React.FC<PantryDrawerProps> = ({
                   </button>
                 </div>
 
-                {/* Combobox & Quantity Row */}
-                <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+                {/* Ingredient Selection & Days Until Expiry */}
+                <div className="grid grid-cols-1 sm:grid-cols-[1fr_auto] gap-2.5">
                   <div className="relative">
                     <IngredientCombobox
                       ingredients={availableIngredients}
-                      value={name}
+                      value={searchText}
                       onChange={(val, matched) => {
-                        setName(val);
-                        if (matched) {
-                          setCategory(matched.category);
-                          if (!quantity && matched.defaultQuantity) {
-                            setQuantity(matched.defaultQuantity);
-                          }
-                          if (matched.defaultDaysUntilExpiry !== undefined) {
-                            setDaysUntilExpiry(matched.defaultDaysUntilExpiry);
-                          }
+                        setSearchText(val);
+                        setSelectedIngredient(matched ?? null);
+                        if (matched && matched.defaultDaysUntilExpiry !== undefined) {
+                          setDaysUntilExpiry(matched.defaultDaysUntilExpiry);
                         }
                       }}
                       onSelectIngredient={handleSelectIngredient}
                       dropdownPosition="top"
-                      placeholder="Select or type ingredient..."
+                      placeholder="Select dish ingredient..."
                     />
                   </div>
-
-                  <input
-                    type="text"
-                    placeholder="Qty (e.g. 2 pieces)"
-                    value={quantity}
-                    onChange={(e) => setQuantity(e.target.value)}
-                    className="w-full px-2.5 py-1.5 text-xs bg-white border border-zinc-300 rounded focus:ring-1 focus:ring-red-500 focus:outline-none"
-                  />
-                </div>
-
-                {/* Category & Days Until Expiry */}
-                <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
-                  <select
-                    value={category}
-                    onChange={(e) => setCategory(e.target.value as IngredientCategory)}
-                    className="w-full px-2.5 py-1.5 text-xs bg-white border border-zinc-300 rounded focus:ring-1 focus:ring-red-500 focus:outline-none"
-                  >
-                    {CATEGORIES.map((cat) => (
-                      <option key={cat} value={cat}>
-                        {cat}
-                      </option>
-                    ))}
-                  </select>
 
                   <div className="flex items-center gap-2 bg-white px-2.5 py-1 border border-zinc-300 rounded">
                     <span className="text-[11px] text-zinc-500 font-['Plus_Jakarta_Sans'] whitespace-nowrap">
@@ -421,7 +389,10 @@ export const PantryDrawer: React.FC<PantryDrawerProps> = ({
                       min="0"
                       max="30"
                       value={daysUntilExpiry}
-                      onChange={(e) => setDaysUntilExpiry(parseInt(e.target.value) || 0)}
+                      onChange={(e) => {
+                        const parsed = parseInt(e.target.value, 10);
+                        setDaysUntilExpiry(Number.isNaN(parsed) ? 0 : Math.max(0, parsed));
+                      }}
                       className="w-14 px-1.5 py-0.5 text-xs border border-zinc-200 rounded font-mono font-bold text-zinc-900 focus:ring-1 focus:ring-red-500 focus:outline-none"
                     />
                     <span className="text-[11px] text-zinc-500 font-['Plus_Jakarta_Sans'] whitespace-nowrap">
@@ -430,9 +401,40 @@ export const PantryDrawer: React.FC<PantryDrawerProps> = ({
                   </div>
                 </div>
 
+                {/* Read-Only Canonical Category & Size Preview */}
+                {selectedIngredient ? (
+                  <div className="flex flex-wrap items-center justify-between gap-2 px-2.5 py-1.5 bg-zinc-100 border border-zinc-200 rounded text-[11px]">
+                    <div className="flex items-center gap-2 min-w-0">
+                      <Lock className="w-3 h-3 text-zinc-400 shrink-0" />
+                      <span
+                        className={`text-[9px] font-bold uppercase tracking-wider px-1.5 py-0.5 rounded border font-mono shrink-0 ${
+                          (CATEGORY_COLORS[selectedIngredient.category] || CATEGORY_COLORS.Produce).badge
+                        }`}
+                      >
+                        {selectedIngredient.category}
+                      </span>
+                      <span className="text-zinc-700 font-mono truncate">
+                        Size: <strong className="text-zinc-900">{selectedIngredient.defaultQuantity || '1 portion'}</strong>
+                      </span>
+                    </div>
+                    <span className="text-[10px] text-zinc-400 font-mono shrink-0">
+                      Fixed by catalog
+                    </span>
+                  </div>
+                ) : searchText.trim().length > 0 ? (
+                  <p className="text-[11px] text-amber-800 bg-amber-50 border border-amber-200 rounded px-2.5 py-1">
+                    Select a matching ingredient from the dish catalog dropdown to add it.
+                  </p>
+                ) : null}
+
                 <button
                   type="submit"
-                  className="w-full py-2 bg-red-600 hover:bg-red-500 text-white text-xs font-bold uppercase tracking-wider rounded font-['Oswald'] transition-colors cursor-pointer shadow-xs flex items-center justify-center gap-1.5"
+                  disabled={!selectedIngredient}
+                  className={`w-full py-2 text-xs font-bold uppercase tracking-wider rounded font-['Oswald'] transition-colors flex items-center justify-center gap-1.5 ${
+                    selectedIngredient
+                      ? 'bg-red-600 hover:bg-red-500 text-white cursor-pointer shadow-xs'
+                      : 'bg-zinc-200 text-zinc-400 cursor-not-allowed'
+                  }`}
                 >
                   <Plus className="w-3.5 h-3.5" />
                   <span>Add To Expiry Watchlist</span>
