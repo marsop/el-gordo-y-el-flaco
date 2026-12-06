@@ -4,6 +4,7 @@
   "category": "Great Base",
   "speed": "Slow Burn",
   "season": "Winter",
+  "servingTemp": "warm",
   "mealType": "dinner",
   "prepTime": 15,
   "cookTime": 40,

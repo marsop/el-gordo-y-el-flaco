@@ -15,7 +15,7 @@ import {
   INITIAL_INGREDIENTS,
   createLeftoverFromMeal
 } from './data/defaultData';
-import { DayOfWeek, Meal, MealType, DinerCount, getDefaultDinerCount, PantryItem, WeeklyPlan, DAYS_OF_WEEK, MasterIngredient } from './types';
+import { DayOfWeek, Meal, MealType, DinerCount, getDefaultDinerCount, PantryItem, WeeklyPlan, DAYS_OF_WEEK, MasterIngredient, ServingTemp } from './types';
 import { getExpiringIngredientsForMeal, getExpiringPantryItems } from './utils/pantryMatcher';
 import { normalizeMealTags, normalizeWeeklyPlan } from './utils/tagRegistry';
 import { Check, Info, Sparkles, ChefHat } from 'lucide-react';
@@ -23,6 +23,52 @@ import { Check, Info, Sparkles, ChefHat } from 'lucide-react';
 const PLAN_STORAGE_KEY = 'el_gordo_weekly_plan_v3';
 const PANTRY_STORAGE_KEY = 'el_gordo_pantry_v3';
 const RECIPES_STORAGE_KEY = 'el_gordo_recipes_v3';
+
+function resolveServingTemp(meal: Meal): ServingTemp {
+  if (meal.servingTemp === 'warm' || meal.servingTemp === 'cold') {
+    return meal.servingTemp;
+  }
+  const byId = RECIPE_CATALOG.find(
+    (r) => r.id === meal.id || meal.id.startsWith(`leftover-${r.id}-`)
+  );
+  if (byId?.servingTemp) return byId.servingTemp;
+
+  const targetTitle = (meal.sourceMealTitle || meal.title || '').trim().toLowerCase();
+  const byTitle = RECIPE_CATALOG.find(
+    (r) => r.title.trim().toLowerCase() === targetTitle
+  );
+  if (byTitle?.servingTemp) return byTitle.servingTemp;
+
+  return 'warm';
+}
+
+function hydrateMeal(meal: Meal): Meal {
+  const normalized = normalizeMealTags(meal);
+  return {
+    ...normalized,
+    servingTemp: resolveServingTemp(normalized)
+  };
+}
+
+function hydrateWeeklyPlan(weeklyPlan: WeeklyPlan): WeeklyPlan {
+  const normalized = normalizeWeeklyPlan(weeklyPlan);
+  if (!normalized || !normalized.days) return normalized;
+  const days = { ...normalized.days };
+  for (const day of Object.keys(days) as DayOfWeek[]) {
+    const dp = days[day];
+    if (dp) {
+      days[day] = {
+        ...dp,
+        lunch: hydrateMeal(dp.lunch),
+        dinner: hydrateMeal(dp.dinner)
+      };
+    }
+  }
+  return {
+    ...normalized,
+    days
+  };
+}
 
 export default function App() {
   const [plan, setPlan] = useState<WeeklyPlan>(() => {
@@ -32,11 +78,11 @@ export default function App() {
         const parsed = JSON.parse(saved);
         const monDinner = parsed?.days?.Monday?.dinner;
         if (monDinner?.id && !monDinner.id.startsWith('fav-') && !monDinner.id.startsWith('rec-')) {
-          return normalizeWeeklyPlan(parsed);
+          return hydrateWeeklyPlan(parsed);
         }
       }
     } catch {}
-    return normalizeWeeklyPlan(INITIAL_WEEKLY_PLAN);
+    return hydrateWeeklyPlan(INITIAL_WEEKLY_PLAN);
   });
 
   const [pantryItems, setPantryItems] = useState<PantryItem[]>(() => {
@@ -56,11 +102,11 @@ export default function App() {
       if (saved) {
         const parsed: Meal[] = JSON.parse(saved);
         if (Array.isArray(parsed) && parsed.length > 0 && !parsed.some((r) => r.id.startsWith('fav-') || r.id.startsWith('rec-'))) {
-          return parsed.map(normalizeMealTags);
+          return parsed.map(hydrateMeal);
         }
       }
     } catch {}
-    return RECIPE_CATALOG.map(normalizeMealTags);
+    return RECIPE_CATALOG.map(hydrateMeal);
   });
 
   useEffect(() => {
@@ -244,6 +290,14 @@ export default function App() {
         }
       };
     });
+
+    if (updatedMeal.servingTemp) {
+      setRecipes((prev) =>
+        prev.map((r) =>
+          r.id === updatedMeal.id ? { ...r, servingTemp: updatedMeal.servingTemp } : r
+        )
+      );
+    }
 
     setEditingTarget(null);
     showToast(`Saved recipe details for ${day} ${mealType}!`);

@@ -4,6 +4,7 @@
   "category": "Great Base",
   "speed": "Quick",
   "season": "Summer",
+  "servingTemp": "warm",
   "mealType": "lunch",
   "prepTime": 10,
   "cookTime": 10,

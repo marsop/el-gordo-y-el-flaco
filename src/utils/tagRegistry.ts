@@ -106,6 +106,26 @@ export const TAG_REGISTRY: Record<string, TagDefinition> = {
     badgeClass: 'bg-zinc-100 text-zinc-800 border-zinc-300 hover:bg-zinc-200',
     category: 'pillar'
   },
+  'warm': {
+    id: 'warm',
+    label: 'Warm',
+    emoji: '🔥',
+    bgClass: 'bg-orange-50',
+    textClass: 'text-orange-950',
+    borderClass: 'border-orange-300',
+    badgeClass: 'bg-orange-50 text-orange-950 border-orange-300 hover:bg-orange-100',
+    category: 'pillar'
+  },
+  'cold': {
+    id: 'cold',
+    label: 'Cold',
+    emoji: '🧊',
+    bgClass: 'bg-cyan-50',
+    textClass: 'text-cyan-950',
+    borderClass: 'border-cyan-300',
+    badgeClass: 'bg-cyan-50 text-cyan-950 border-cyan-300 hover:bg-cyan-100',
+    category: 'pillar'
+  },
 
   // === DIETARY & NUTRITIONAL ===
   'high-fiber': {
@@ -425,6 +445,10 @@ export const TAG_ALIASES: Record<string, string> = {
   'all year': 'all-year',
   'all-year': 'all-year',
   'allyear': 'all-year',
+  'warm': 'warm',
+  'hot': 'warm',
+  'cold': 'cold',
+  'chilled': 'cold',
 
   // Dietary
   'high fiber': 'high-fiber',

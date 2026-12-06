@@ -4,6 +4,7 @@
   "category": "Moderately Balanced",
   "speed": "Standard",
   "season": "All Year",
+  "servingTemp": "cold",
   "mealType": "lunch",
   "prepTime": 15,
   "cookTime": 15,

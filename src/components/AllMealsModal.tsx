@@ -4,6 +4,7 @@ import {
   Search, 
   Clock, 
   Flame, 
+  Snowflake,
   ChevronDown, 
   ChevronUp, 
   Calendar, 
@@ -14,7 +15,7 @@ import {
   Layers,
   ChefHat
 } from 'lucide-react';
-import { Meal, WeeklyPlan, DayOfWeek, DAYS_OF_WEEK } from '../types';
+import { Meal, WeeklyPlan, DayOfWeek, DAYS_OF_WEEK, ServingTemp } from '../types';
 import { TagBadge } from './TagBadge';
 import { TagMultiSelectDropdown } from './TagMultiSelectDropdown';
 import { mealMatchesTag, getTagDefinition, normalizeTagList } from '../utils/tagRegistry';
@@ -38,6 +39,7 @@ export const AllMealsModal: React.FC<AllMealsModalProps> = ({
   onEditMeal
 }) => {
   const [searchTerm, setSearchTerm] = useState('');
+  const [tempFilter, setTempFilter] = useState<'all' | ServingTemp>('all');
   const [selectedTags, setSelectedTags] = useState<string[]>([]);
   const [filterMode, setFilterMode] = useState<'and' | 'or'>('and');
   const [expandedId, setExpandedId] = useState<string | null>(null);
@@ -76,10 +78,15 @@ export const AllMealsModal: React.FC<AllMealsModalProps> = ({
   });
 
   const filtered = recipes.filter((r) => {
+    const query = searchTerm.toLowerCase();
+    const resolvedTemp: ServingTemp = r.servingTemp ?? 'warm';
     const matchesSearch =
-      r.title.toLowerCase().includes(searchTerm.toLowerCase()) ||
-      r.tags.some((t) => t.toLowerCase().includes(searchTerm.toLowerCase())) ||
-      r.ingredients.some((i) => i.name.toLowerCase().includes(searchTerm.toLowerCase()));
+      r.title.toLowerCase().includes(query) ||
+      resolvedTemp.includes(query) ||
+      r.tags.some((t) => t.toLowerCase().includes(query)) ||
+      r.ingredients.some((i) => i.name.toLowerCase().includes(query));
+
+    const matchesTemp = tempFilter === 'all' || resolvedTemp === tempFilter;
 
     const matchesTag =
       selectedTags.length === 0
@@ -88,8 +95,16 @@ export const AllMealsModal: React.FC<AllMealsModalProps> = ({
           ? selectedTags.every((t) => mealMatchesTag(r, t))
           : selectedTags.some((t) => mealMatchesTag(r, t));
 
-    return matchesSearch && matchesTag;
+    return matchesSearch && matchesTemp && matchesTag;
   });
+
+  const hasActiveFilters = selectedTags.length > 0 || tempFilter !== 'all';
+
+  const handleResetFilters = () => {
+    setSelectedTags([]);
+    setTempFilter('all');
+    setSearchTerm('');
+  };
 
   const handleConfirmSchedule = (meal: Meal) => {
     onScheduleMeal(meal, targetDay, targetMealType);
@@ -111,7 +126,9 @@ export const AllMealsModal: React.FC<AllMealsModalProps> = ({
                   Diner Menu Book · All Included Meals
                 </h3>
                 <span className="text-xs font-mono font-bold px-2 py-0.5 bg-amber-400 text-zinc-950 rounded">
-                  {recipes.length} Dishes
+                  {filtered.length === recipes.length
+                    ? `${recipes.length} Dishes`
+                    : `${filtered.length} / ${recipes.length} Dishes`}
                 </span>
               </div>
               <p className="text-xs text-zinc-400">
@@ -142,8 +159,53 @@ export const AllMealsModal: React.FC<AllMealsModalProps> = ({
               />
             </div>
 
-            {/* Retro Multi-Select Tag Dropdown */}
-            <div className="flex items-center gap-2">
+            {/* Serving Temperature & Retro Multi-Select Tag Dropdown */}
+            <div className="flex flex-wrap items-center gap-2">
+              <div
+                className="flex items-center bg-zinc-200/90 p-0.5 rounded border border-zinc-300"
+                role="group"
+                aria-label="Filter by serving temperature"
+              >
+                <button
+                  type="button"
+                  onClick={() => setTempFilter('all')}
+                  aria-pressed={tempFilter === 'all'}
+                  className={`px-2 py-1 text-xs font-bold font-['Oswald'] uppercase rounded transition-colors whitespace-nowrap cursor-pointer ${
+                    tempFilter === 'all'
+                      ? 'bg-zinc-900 text-amber-300 shadow-xs ring-1 ring-zinc-950 font-black'
+                      : 'text-zinc-600 hover:text-zinc-900'
+                  }`}
+                >
+                  All
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setTempFilter('warm')}
+                  aria-pressed={tempFilter === 'warm'}
+                  className={`px-2 py-1 text-xs font-bold font-['Oswald'] uppercase rounded transition-colors whitespace-nowrap cursor-pointer flex items-center gap-1 ${
+                    tempFilter === 'warm'
+                      ? 'bg-orange-500 text-white font-black shadow-xs ring-1 ring-zinc-950'
+                      : 'text-zinc-700 hover:text-zinc-900'
+                  }`}
+                >
+                  <Flame className="w-3 h-3" />
+                  <span>Warm</span>
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setTempFilter('cold')}
+                  aria-pressed={tempFilter === 'cold'}
+                  className={`px-2 py-1 text-xs font-bold font-['Oswald'] uppercase rounded transition-colors whitespace-nowrap cursor-pointer flex items-center gap-1 ${
+                    tempFilter === 'cold'
+                      ? 'bg-sky-600 text-white font-black shadow-xs ring-1 ring-zinc-950'
+                      : 'text-zinc-700 hover:text-zinc-900'
+                  }`}
+                >
+                  <Snowflake className="w-3 h-3" />
+                  <span>Cold</span>
+                </button>
+              </div>
+
               <TagMultiSelectDropdown
                 recipes={recipes}
                 selectedTags={selectedTags}
@@ -156,11 +218,35 @@ export const AllMealsModal: React.FC<AllMealsModalProps> = ({
           </div>
 
           {/* Active Filter Chips / Summary Bar */}
-          {selectedTags.length > 0 && (
+          {hasActiveFilters && (
             <div className="flex flex-wrap items-center gap-1.5 pt-1 border-t border-zinc-200/80 animate-in fade-in duration-150">
               <span className="text-[11px] font-mono font-bold text-zinc-500 uppercase tracking-wider mr-1">
-                Active Tags ({filterMode.toUpperCase()}):
+                Active Filters{selectedTags.length > 0 ? ` (${filterMode.toUpperCase()})` : ''}:
               </span>
+              {tempFilter !== 'all' && (
+                <span
+                  className={`inline-flex items-center gap-1 px-2 py-0.5 rounded border text-[11px] font-['Oswald'] font-bold uppercase tracking-wider ${
+                    tempFilter === 'warm'
+                      ? 'bg-orange-50 text-orange-900 border-orange-300'
+                      : 'bg-sky-50 text-sky-900 border-sky-300'
+                  }`}
+                >
+                  {tempFilter === 'warm' ? (
+                    <Flame className="w-3 h-3 text-orange-600" />
+                  ) : (
+                    <Snowflake className="w-3 h-3 text-sky-600" />
+                  )}
+                  <span>{tempFilter === 'warm' ? 'Warm' : 'Cold'}</span>
+                  <button
+                    type="button"
+                    onClick={() => setTempFilter('all')}
+                    aria-label="Clear temperature filter"
+                    className="ml-0.5 hover:text-red-600 cursor-pointer"
+                  >
+                    <X className="w-3 h-3" />
+                  </button>
+                </span>
+              )}
               {selectedTags.map((t) => (
                 <TagBadge
                   key={t}
@@ -172,7 +258,10 @@ export const AllMealsModal: React.FC<AllMealsModalProps> = ({
               ))}
               <button
                 type="button"
-                onClick={handleClearTags}
+                onClick={() => {
+                  handleClearTags();
+                  setTempFilter('all');
+                }}
                 className="ml-auto text-[10px] font-mono text-zinc-500 hover:text-red-600 underline uppercase cursor-pointer"
               >
                 Clear all
@@ -189,14 +278,11 @@ export const AllMealsModal: React.FC<AllMealsModalProps> = ({
                 No diner dishes matched your active filters
               </p>
               <p className="text-xs text-zinc-500 max-w-md mx-auto">
-                Try removing some tags, switching match mode to &quot;Any Tag (OR)&quot;, or adjusting your search keyword.
+                Try changing the Warm/Cold filter, removing some tags, switching match mode to &quot;Any Tag (OR)&quot;, or adjusting your search keyword.
               </p>
               <button
                 type="button"
-                onClick={() => {
-                  setSelectedTags([]);
-                  setSearchTerm('');
-                }}
+                onClick={handleResetFilters}
                 className="px-4 py-1.5 bg-zinc-900 hover:bg-red-600 text-white font-['Oswald'] uppercase text-xs font-bold rounded transition-colors cursor-pointer"
               >
                 Reset All Filters
@@ -217,11 +303,27 @@ export const AllMealsModal: React.FC<AllMealsModalProps> = ({
                 {/* Header */}
                 <div className="p-4 space-y-2">
                   <div className="flex items-center justify-between text-[11px] font-mono text-zinc-500">
-                    <span className={`font-['Oswald'] uppercase font-bold ${
-                      meal.mealType === 'lunch' ? 'text-amber-700' : 'text-red-700'
-                    }`}>
-                      {meal.mealType}
-                    </span>
+                    <div className="flex items-center gap-1.5">
+                      <span className={`font-['Oswald'] uppercase font-bold ${
+                        meal.mealType === 'lunch' ? 'text-amber-700' : 'text-red-700'
+                      }`}>
+                        {meal.mealType}
+                      </span>
+                      <span
+                        className={`inline-flex items-center gap-0.5 px-1.5 py-0.2 rounded border text-[10px] font-['Oswald'] font-bold uppercase tracking-wide ${
+                          (meal.servingTemp ?? 'warm') === 'cold'
+                            ? 'bg-sky-50 text-sky-800 border-sky-200'
+                            : 'bg-orange-50 text-orange-800 border-orange-200'
+                        }`}
+                      >
+                        {(meal.servingTemp ?? 'warm') === 'cold' ? (
+                          <Snowflake className="w-2.5 h-2.5 text-sky-600" />
+                        ) : (
+                          <Flame className="w-2.5 h-2.5 text-orange-600" />
+                        )}
+                        <span>{(meal.servingTemp ?? 'warm') === 'cold' ? 'Cold' : 'Warm'}</span>
+                      </span>
+                    </div>
                     <div className="flex items-center gap-2">
                       <span className="flex items-center gap-1">
                         <Clock className="w-3 h-3" />

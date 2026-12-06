@@ -4,6 +4,7 @@
   "category": "Moderately Balanced",
   "speed": "Standard",
   "season": "Winter",
+  "servingTemp": "warm",
   "mealType": "dinner",
   "prepTime": 10,
   "cookTime": 20,
