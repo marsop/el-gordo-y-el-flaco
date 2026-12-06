@@ -1,4 +1,4 @@
-import { DAYS_OF_WEEK, WeeklyPlan, PantryItem, DinerCount, getDefaultDinerCount, Meal, DayOfWeek } from '../types';
+import { WeeklyPlan, PantryItem, DinerCount, formatActiveDaysLabel, getActiveDays, getDefaultDinerCount, Meal, DayOfWeek } from '../types';
 import { isIngredientExpiring } from './pantryMatcher';
 import { formatScaledIngredientAmount, getAggregatedGroceryList, getMealServingMultiplier } from './groceryUtils';
 import { getTagDefinition, normalizeTagList } from './tagRegistry';
@@ -41,8 +41,9 @@ export function exportToCSV(plan: WeeklyPlan): void {
   ];
 
   const rows: string[] = [headers.join(',')];
+  const activeDays = getActiveDays(plan);
 
-  DAYS_OF_WEEK.forEach((day) => {
+  activeDays.forEach((day) => {
     const dayPlan = plan.days[day];
     if (!dayPlan) return;
 
@@ -106,12 +107,13 @@ export function exportToCSV(plan: WeeklyPlan): void {
  */
 export function generateMarkdown(plan: WeeklyPlan, pantryItems?: PantryItem[]): string {
   const lines: string[] = [];
+  const activeDays = getActiveDays(plan);
 
-  // Count metrics
+  // Count metrics across active days only
   let leftoverCount = 0;
   let activeMealCount = 0;
   let totalServings = 0;
-  DAYS_OF_WEEK.forEach((d) => {
+  activeDays.forEach((d) => {
     const dp = plan.days[d];
     if (!dp) return;
     (['lunch', 'dinner'] as const).forEach((slot) => {
@@ -126,14 +128,14 @@ export function generateMarkdown(plan: WeeklyPlan, pantryItems?: PantryItem[]): 
   });
 
   lines.push(`# 🍔🌮 EL GORDO & EL FLACO — WEEKLY MEAL PLAN`);
-  lines.push(`**${plan.weekName}** | Starts: Monday | ${activeMealCount} Active Meals · ${totalServings} Total Servings`);
+  lines.push(`**${plan.weekName}** | Days: ${formatActiveDaysLabel(activeDays)} (${activeDays.length} ${activeDays.length === 1 ? 'Day' : 'Days'}) | ${activeMealCount} Active Meals · ${totalServings} Total Servings`);
   lines.push(`*Efficiency Strategy: ${leftoverCount} Leftover Reheat Meals (Zero active cooking!)*\n`);
 
   lines.push(`## 🗓️ Weekly Schedule At A Glance\n`);
   lines.push(`| Day | Date | Lunch | Dinner |`);
   lines.push(`| :--- | :--- | :--- | :--- |`);
 
-  DAYS_OF_WEEK.forEach((day) => {
+  activeDays.forEach((day) => {
     const dp = plan.days[day];
     if (dp) {
       const formatCell = (meal: Meal) => {
@@ -153,7 +155,7 @@ export function generateMarkdown(plan: WeeklyPlan, pantryItems?: PantryItem[]): 
   lines.push(`\n---\n`);
   lines.push(`## 🍽️ Day-by-Day Meal Breakdown & Portions\n`);
 
-  DAYS_OF_WEEK.forEach((day) => {
+  activeDays.forEach((day) => {
     const dp = plan.days[day];
     if (!dp) return;
 

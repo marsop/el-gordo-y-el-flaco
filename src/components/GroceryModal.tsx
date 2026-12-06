@@ -1,6 +1,6 @@
 import React, { useState } from 'react';
 import { X, ShoppingBag, Check, Copy, CheckSquare, Square, Layers, ListOrdered, AlertTriangle } from 'lucide-react';
-import { WeeklyPlan, PantryItem } from '../types';
+import { WeeklyPlan, PantryItem, formatActiveDaysLabel, getActiveDays } from '../types';
 import { getAggregatedGroceryList, getItemizedGroceryList } from '../utils/groceryUtils';
 import { isPantryItemExpiring } from '../utils/pantryMatcher';
 
@@ -23,6 +23,8 @@ export const GroceryModal: React.FC<GroceryModalProps> = ({
 
   if (!isOpen) return null;
 
+  const activeDays = getActiveDays(plan);
+  const activeDaysLabel = formatActiveDaysLabel(activeDays);
   const aggregated = getAggregatedGroceryList(plan, { pantryItems });
   const itemized = getItemizedGroceryList(plan);
 
@@ -45,7 +47,7 @@ export const GroceryModal: React.FC<GroceryModalProps> = ({
   const checkedCount = Object.values(checkedItems).filter(Boolean).length;
 
   const handleCopy = () => {
-    const lines = [`🛒 EL GORDO & EL FLACO — WEEKLY GROCERY LIST (${plan.weekName})\n`];
+    const lines = [`🛒 EL GORDO & EL FLACO — WEEKLY GROCERY LIST (${plan.weekName} · ${activeDaysLabel})\n`];
 
     if (viewMode === 'consolidated') {
       Object.entries(aggregated).forEach(([cat, items]) => {
@@ -95,7 +97,7 @@ export const GroceryModal: React.FC<GroceryModalProps> = ({
                 Weekly Grocery List
               </h3>
               <p className="text-xs text-zinc-400">
-                Scaled by diners (0 skipped, 1 solo, 2 duo) · Batch cook multipliers aggregated.
+                {activeDaysLabel} ({activeDays.length} {activeDays.length === 1 ? 'day' : 'days'}) · Scaled by diners &amp; batch cook multipliers.
               </p>
             </div>
           </div>

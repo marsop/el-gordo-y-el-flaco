@@ -1,7 +1,19 @@
-import React, { useState } from 'react';
-import { DAYS_OF_WEEK, DayOfWeek, DinerCount, getDefaultDinerCount, MealType, PantryItem, WeeklyPlan } from '../types';
+import React from 'react';
+import {
+  DAYS_OF_WEEK,
+  WEEKDAYS,
+  WEEKEND_DAYS,
+  DayOfWeek,
+  DinerCount,
+  formatActiveDaysLabel,
+  getActiveDays,
+  getDefaultDinerCount,
+  MealType,
+  PantryItem,
+  WeeklyPlan
+} from '../types';
 import { MealCard } from './MealCard';
-import { RefreshCw, RotateCcw, Users } from 'lucide-react';
+import { RefreshCw, RotateCcw, Users, CalendarDays } from 'lucide-react';
 
 interface WeekViewProps {
   plan: WeeklyPlan;
@@ -13,6 +25,7 @@ interface WeekViewProps {
   onMakeLeftover?: (day: DayOfWeek, type: 'lunch' | 'dinner') => void;
   onChangeDiners: (day: DayOfWeek, type: MealType, count: DinerCount) => void;
   onResetDefaultDiners?: () => void;
+  onChangeActiveDays: (days: DayOfWeek[]) => void;
 }
 
 export const WeekView: React.FC<WeekViewProps> = ({
@@ -24,20 +37,25 @@ export const WeekView: React.FC<WeekViewProps> = ({
   onToggleBatch,
   onMakeLeftover,
   onChangeDiners,
-  onResetDefaultDiners
+  onResetDefaultDiners,
+  onChangeActiveDays
 }) => {
-  const [selectedDays, setSelectedDays] = useState<DayOfWeek[]>(DAYS_OF_WEEK);
-
-  const isAllSelected = selectedDays.length === DAYS_OF_WEEK.length;
-  const activeDays = selectedDays;
+  const activeDays = getActiveDays(plan);
+  const isAllSelected = activeDays.length === DAYS_OF_WEEK.length;
+  const isWeekdaysSelected =
+    activeDays.length === WEEKDAYS.length &&
+    WEEKDAYS.every((d) => activeDays.includes(d));
+  const isWeekendSelected =
+    activeDays.length === WEEKEND_DAYS.length &&
+    WEEKEND_DAYS.every((d) => activeDays.includes(d));
   const isSingleDay = activeDays.length === 1;
 
-  // Compute weekly headcount stats across all 7 days
+  // Compute weekly headcount stats across active plan days only
   let activeMealSlots = 0;
   let totalWeeklyServings = 0;
   let hasCustomDiners = false;
 
-  DAYS_OF_WEEK.forEach((day) => {
+  activeDays.forEach((day) => {
     const dp = plan.days[day];
     if (!dp) return;
     (['lunch', 'dinner'] as const).forEach((mealType) => {
@@ -50,30 +68,36 @@ export const WeekView: React.FC<WeekViewProps> = ({
   });
 
   const handleSelectAll = () => {
-    setSelectedDays(DAYS_OF_WEEK);
+    onChangeActiveDays([...DAYS_OF_WEEK]);
+  };
+
+  const handleSelectWeekdays = () => {
+    onChangeActiveDays([...WEEKDAYS]);
+  };
+
+  const handleSelectWeekend = () => {
+    onChangeActiveDays([...WEEKEND_DAYS]);
   };
 
   const handleToggleDay = (day: DayOfWeek, e: React.MouseEvent) => {
     if (e.altKey) {
-      setSelectedDays([day]);
+      onChangeActiveDays([day]);
       return;
     }
 
-    if (isAllSelected) {
-      setSelectedDays([day]);
-    } else if (selectedDays.includes(day)) {
-      if (selectedDays.length === 1) {
-        setSelectedDays(DAYS_OF_WEEK);
-      } else {
-        setSelectedDays(selectedDays.filter((d) => d !== day));
+    if (activeDays.includes(day)) {
+      if (activeDays.length === 1) {
+        // Keep at least 1 day active so the plan is never empty
+        return;
       }
+      onChangeActiveDays(activeDays.filter((d) => d !== day));
     } else {
-      setSelectedDays(DAYS_OF_WEEK.filter((d) => selectedDays.includes(d) || d === day));
+      onChangeActiveDays(DAYS_OF_WEEK.filter((d) => activeDays.includes(d) || d === day));
     }
   };
 
   const handleDayDoubleClick = (day: DayOfWeek) => {
-    setSelectedDays([day]);
+    onChangeActiveDays([day]);
   };
 
   const getGridColsClass = () => {
@@ -91,19 +115,15 @@ export const WeekView: React.FC<WeekViewProps> = ({
 
   return (
     <section className="max-w-7xl mx-auto px-4 sm:px-6 py-8 space-y-6">
-      {/* Sub-header & Filter Navigation */}
-      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 border-b-2 border-zinc-200 pb-4">
+      {/* Sub-header & Active Plan Days Selector */}
+      <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-4 border-b-2 border-zinc-200 pb-4">
         <div>
           <div className="flex items-center gap-2 flex-wrap">
             <h2 className="text-2xl font-black uppercase tracking-tight text-zinc-950 font-['Oswald']">
               Weekly Meal Rotation
             </h2>
             <span className="text-xs font-bold uppercase tracking-wider px-2 py-0.5 bg-red-600 text-white rounded font-mono">
-              {isAllSelected 
-                ? 'Mon — Sun' 
-                : activeDays.length === 1 
-                ? `${activeDays[0]} Only` 
-                : `${activeDays.length} Days Selected`}
+              {formatActiveDaysLabel(activeDays)}
             </span>
             <span className="inline-flex items-center gap-1 text-xs font-bold uppercase tracking-wider px-2 py-0.5 bg-amber-100 text-amber-950 border border-amber-300 rounded font-mono">
               <Users className="w-3 h-3 text-amber-700" />
@@ -111,49 +131,87 @@ export const WeekView: React.FC<WeekViewProps> = ({
             </span>
           </div>
           <p className="text-xs sm:text-sm text-zinc-600 font-['Plus_Jakarta_Sans'] mt-0.5">
-            Set 0, 1, or 2 diners on any meal spot. Groceries and kitchen time update automatically!
+            Select active plan days and 0–2 diners per slot. Groceries, stats, and exports update automatically!
           </p>
         </div>
 
-        {/* Day Filter Segmented Bar (Interactive functional buttons) */}
-        <div className="flex items-center gap-1 overflow-x-auto pb-1 sm:pb-0 scrollbar-none">
-          <button
-            onClick={handleSelectAll}
-            className={`px-3 py-1.5 text-xs font-bold uppercase tracking-wider rounded font-['Oswald'] transition-colors whitespace-nowrap cursor-pointer ${
-              isAllSelected
-                ? 'bg-zinc-950 text-amber-400 shadow-sm'
-                : 'bg-zinc-100 text-zinc-600 hover:bg-zinc-200'
-            }`}
-          >
-            All 7 Days
-          </button>
-          {DAYS_OF_WEEK.map((day) => {
-            const shortName = day.slice(0, 3);
-            const isSelected = selectedDays.includes(day);
-            const isHighlighted = isSelected && !isAllSelected;
+        {/* Active Plan Days Selector Bar (Persisted to Plan) */}
+        <div className="flex flex-col sm:items-end gap-1.5">
+          <div className="flex items-center gap-1.5 text-[10px] font-mono uppercase tracking-wider text-zinc-500">
+            <CalendarDays className="w-3 h-3 text-red-600" />
+            <span>Active Plan Days ({activeDays.length}/7) · affects groceries &amp; exports</span>
+          </div>
+          <div className="flex items-center gap-1 flex-wrap">
+            <button
+              type="button"
+              onClick={handleSelectAll}
+              aria-pressed={isAllSelected}
+              className={`px-2.5 py-1.5 text-xs font-bold uppercase tracking-wider rounded font-['Oswald'] transition-colors whitespace-nowrap cursor-pointer ${
+                isAllSelected
+                  ? 'bg-zinc-950 text-amber-400 shadow-sm'
+                  : 'bg-zinc-100 text-zinc-700 hover:bg-zinc-200'
+              }`}
+            >
+              All 7 Days
+            </button>
+            <button
+              type="button"
+              onClick={handleSelectWeekdays}
+              aria-pressed={isWeekdaysSelected}
+              className={`px-2.5 py-1.5 text-xs font-bold uppercase tracking-wider rounded font-['Oswald'] transition-colors whitespace-nowrap cursor-pointer ${
+                isWeekdaysSelected
+                  ? 'bg-zinc-950 text-amber-400 shadow-sm'
+                  : 'bg-zinc-100 text-zinc-700 hover:bg-zinc-200'
+              }`}
+            >
+              Weekdays
+            </button>
+            <button
+              type="button"
+              onClick={handleSelectWeekend}
+              aria-pressed={isWeekendSelected}
+              className={`px-2.5 py-1.5 text-xs font-bold uppercase tracking-wider rounded font-['Oswald'] transition-colors whitespace-nowrap cursor-pointer ${
+                isWeekendSelected
+                  ? 'bg-zinc-950 text-amber-400 shadow-sm'
+                  : 'bg-zinc-100 text-zinc-700 hover:bg-zinc-200'
+              }`}
+            >
+              Weekend
+            </button>
+            <span className="h-4 w-px bg-zinc-300 mx-0.5 hidden sm:inline-block" aria-hidden="true" />
+            {DAYS_OF_WEEK.map((day) => {
+              const shortName = day.slice(0, 3);
+              const isSelected = activeDays.includes(day);
+              const isOnlySelected = isSelected && activeDays.length === 1;
 
-            return (
-              <button
-                key={day}
-                onClick={(e) => handleToggleDay(day, e)}
-                onDoubleClick={() => handleDayDoubleClick(day)}
-                title={
-                  isAllSelected
-                    ? `View ${day} (Double-click or Alt-click to solo)`
-                    : isSelected
-                    ? `Remove ${day} from view`
-                    : `Add ${day} to view (Double-click or Alt-click to solo)`
-                }
-                className={`px-2.5 py-1.5 text-xs font-bold uppercase tracking-wider rounded font-['Oswald'] transition-colors whitespace-nowrap cursor-pointer ${
-                  isHighlighted
-                    ? 'bg-red-600 text-white shadow-sm'
-                    : 'bg-zinc-100 text-zinc-600 hover:bg-zinc-200'
-                }`}
-              >
-                {shortName}
-              </button>
-            );
-          })}
+              return (
+                <button
+                  type="button"
+                  key={day}
+                  onClick={(e) => handleToggleDay(day, e)}
+                  onDoubleClick={() => handleDayDoubleClick(day)}
+                  aria-pressed={isSelected}
+                  disabled={isOnlySelected}
+                  title={
+                    isOnlySelected
+                      ? `${day} is the only active plan day (keep at least 1 day active)`
+                      : isSelected
+                      ? `Exclude ${day} from plan (Double-click or Alt-click to solo)`
+                      : `Include ${day} in plan (Double-click or Alt-click to solo)`
+                  }
+                  className={`px-2.5 py-1.5 text-xs font-bold uppercase tracking-wider rounded font-['Oswald'] transition-colors whitespace-nowrap border ${
+                    isSelected
+                      ? isOnlySelected
+                        ? 'bg-red-600 text-white border-red-700 shadow-sm cursor-default'
+                        : 'bg-red-600 hover:bg-red-500 text-white border-red-700 shadow-sm cursor-pointer'
+                      : 'bg-zinc-100 text-zinc-400 border-zinc-200 hover:bg-zinc-200 hover:text-zinc-700 cursor-pointer'
+                  }`}
+                >
+                  {shortName}
+                </button>
+              );
+            })}
+          </div>
         </div>
       </div>
 

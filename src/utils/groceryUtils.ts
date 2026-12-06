@@ -1,4 +1,4 @@
-import { DayOfWeek, DAYS_OF_WEEK, DinerCount, getDefaultDinerCount, Ingredient, Meal, PantryItem, WeeklyPlan } from '../types';
+import { DayOfWeek, DinerCount, getActiveDays, getDefaultDinerCount, Ingredient, Meal, PantryItem, WeeklyPlan } from '../types';
 import { isIngredientMatchingPantryItem } from './pantryMatcher';
 
 export interface IngredientSource {
@@ -274,8 +274,9 @@ export function getAggregatedGroceryList(
 ): Record<string, AggregatedGroceryItem[]> {
   const pantryItems = options?.pantryItems || [];
   const categoryMap: Record<string, AggregatedGroceryItem[]> = {};
+  const activeDays = getActiveDays(plan);
 
-  DAYS_OF_WEEK.forEach((day) => {
+  activeDays.forEach((day) => {
     const dp = plan.days[day];
     if (!dp) return;
 
@@ -403,8 +404,9 @@ export function getItemizedGroceryList(
   plan: WeeklyPlan
 ): Record<string, ItemizedGroceryItem[]> {
   const result: Record<string, ItemizedGroceryItem[]> = {};
+  const activeDays = getActiveDays(plan);
 
-  DAYS_OF_WEEK.forEach((day) => {
+  activeDays.forEach((day) => {
     const dp = plan.days[day];
     if (!dp) return;
 

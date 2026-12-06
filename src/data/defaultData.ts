@@ -62,6 +62,7 @@ export const INITIAL_WEEKLY_PLAN: WeeklyPlan = {
   id: 'week-1',
   weekName: 'Week of Monday, Oct 12',
   startDate: '2026-10-12',
+  activeDays: [...DAYS_OF_WEEK],
   days: {
     Monday: {
       day: 'Monday',

@@ -15,7 +15,7 @@ import {
   Layers,
   ChefHat
 } from 'lucide-react';
-import { Meal, WeeklyPlan, DayOfWeek, DAYS_OF_WEEK, ServingTemp } from '../types';
+import { Meal, WeeklyPlan, DayOfWeek, DAYS_OF_WEEK, getActiveDays, ServingTemp } from '../types';
 import { TagBadge } from './TagBadge';
 import { TagMultiSelectDropdown } from './TagMultiSelectDropdown';
 import { mealMatchesTag, getTagDefinition, normalizeTagList } from '../utils/tagRegistry';
@@ -67,9 +67,10 @@ export const AllMealsModal: React.FC<AllMealsModalProps> = ({
 
   if (!isOpen) return null;
 
-  // Build a map of which meals are currently scheduled in this week's plan
+  // Build a map of which meals are currently scheduled in this week's active plan days
+  const activeDays = getActiveDays(plan);
   const scheduledMap = new Map<string, { day: DayOfWeek; mealType: 'lunch' | 'dinner' }>();
-  DAYS_OF_WEEK.forEach((day) => {
+  activeDays.forEach((day) => {
     const dp = plan.days[day];
     if (dp) {
       scheduledMap.set(dp.lunch.id, { day, mealType: 'lunch' });

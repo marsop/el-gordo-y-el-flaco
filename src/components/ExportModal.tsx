@@ -1,6 +1,6 @@
 import React, { useState } from 'react';
 import { X, FileText, Download, Printer, Copy, Check, Table, FileSpreadsheet, Sparkles } from 'lucide-react';
-import { WeeklyPlan, DAYS_OF_WEEK, PantryItem, getDefaultDinerCount } from '../types';
+import { WeeklyPlan, PantryItem, formatActiveDaysLabel, getActiveDays, getDefaultDinerCount } from '../types';
 import { exportToCSV, exportToMarkdown, generateMarkdown, triggerPrintPlan } from '../utils/exportUtils';
 
 interface ExportModalProps {
@@ -16,6 +16,8 @@ export const ExportModal: React.FC<ExportModalProps> = ({ isOpen, onClose, plan,
 
   if (!isOpen) return null;
 
+  const activeDays = getActiveDays(plan);
+  const activeDaysLabel = formatActiveDaysLabel(activeDays);
   const markdownContent = generateMarkdown(plan, pantryItems);
 
   const handleCopyMarkdown = () => {
@@ -126,7 +128,7 @@ export const ExportModal: React.FC<ExportModalProps> = ({ isOpen, onClose, plan,
                       {plan.weekName}
                     </span>
                     <span className="text-[10px] font-mono text-zinc-500">
-                      Mon — Sun · Lunch & Dinner
+                      {activeDaysLabel} · Lunch & Dinner
                     </span>
                   </div>
                 </div>
@@ -142,7 +144,7 @@ export const ExportModal: React.FC<ExportModalProps> = ({ isOpen, onClose, plan,
                       </tr>
                     </thead>
                     <tbody className="divide-y divide-zinc-300">
-                      {DAYS_OF_WEEK.map((day) => {
+                      {activeDays.map((day) => {
                         const dp = plan.days[day];
                         if (!dp) return null;
                         const lunchDiners = dp.lunch.dinerCount ?? getDefaultDinerCount(day, 'lunch');
@@ -240,7 +242,9 @@ export const ExportModal: React.FC<ExportModalProps> = ({ isOpen, onClose, plan,
 
                 <div className="border-t border-zinc-300 pt-3 text-[10px] text-zinc-500 font-mono flex items-center justify-between">
                   <span>Prepared by El Gordo & El Flaco Meal Planner</span>
-                  <span>Week starting Monday</span>
+                  <span>
+                    {activeDays.length} active plan {activeDays.length === 1 ? 'day' : 'days'} ({activeDaysLabel})
+                  </span>
                 </div>
               </div>
             </div>
@@ -312,7 +316,7 @@ export const ExportModal: React.FC<ExportModalProps> = ({ isOpen, onClose, plan,
                     </tr>
                   </thead>
                   <tbody className="divide-y divide-zinc-200 text-zinc-700">
-                    {DAYS_OF_WEEK.map((day) => {
+                    {activeDays.map((day) => {
                       const dp = plan.days[day];
                       if (!dp) return null;
                       return (
