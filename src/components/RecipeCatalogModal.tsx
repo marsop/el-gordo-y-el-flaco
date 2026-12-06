@@ -1,10 +1,11 @@
 import React, { useState } from 'react';
-import { X, Clock, Flame, Snowflake, Check, AlertCircle, Search } from 'lucide-react';
+import { X, Clock, Flame, Snowflake, Check, AlertCircle, Search, ArrowUpNarrowWide, ArrowDownWideNarrow } from 'lucide-react';
 import { Meal, DayOfWeek, PantryItem, ServingTemp } from '../types';
 import { getExpiringIngredientsForMeal } from '../utils/pantryMatcher';
 import { TagBadge } from './TagBadge';
 import { TagMultiSelectDropdown } from './TagMultiSelectDropdown';
 import { mealMatchesTag, getTagDefinition, normalizeTagList } from '../utils/tagRegistry';
+import { CookTimeSort, sortRecipesByCookTime } from '../utils/cookTimeUtils';
 
 interface RecipeCatalogModalProps {
   isOpen: boolean;
@@ -28,6 +29,7 @@ export const RecipeCatalogModal: React.FC<RecipeCatalogModalProps> = ({
   const [searchTerm, setSearchTerm] = useState('');
   const [mealTypeFilter, setMealTypeFilter] = useState<'all' | 'lunch' | 'dinner'>('all');
   const [tempFilter, setTempFilter] = useState<'all' | ServingTemp>('all');
+  const [timeSort, setTimeSort] = useState<CookTimeSort>('default');
   const [selectedTags, setSelectedTags] = useState<string[]>([]);
   const [filterMode, setFilterMode] = useState<'and' | 'or'>('and');
 
@@ -49,28 +51,31 @@ export const RecipeCatalogModal: React.FC<RecipeCatalogModalProps> = ({
 
   if (!isOpen) return null;
 
-  const filtered = recipes.filter((r) => {
-    const query = searchTerm.toLowerCase();
-    const resolvedTemp: ServingTemp = r.servingTemp ?? 'warm';
-    const matchesSearch =
-      r.title.toLowerCase().includes(query) ||
-      resolvedTemp.includes(query) ||
-      r.tags.some((t) => t.toLowerCase().includes(query)) ||
-      r.ingredients.some((i) => i.name.toLowerCase().includes(query));
+  const filtered = sortRecipesByCookTime(
+    recipes.filter((r) => {
+      const query = searchTerm.toLowerCase();
+      const resolvedTemp: ServingTemp = r.servingTemp ?? 'warm';
+      const matchesSearch =
+        r.title.toLowerCase().includes(query) ||
+        resolvedTemp.includes(query) ||
+        r.tags.some((t) => t.toLowerCase().includes(query)) ||
+        r.ingredients.some((i) => i.name.toLowerCase().includes(query));
 
-    const matchesMealType = mealTypeFilter === 'all' || r.mealType === mealTypeFilter;
-    const matchesTemp = tempFilter === 'all' || resolvedTemp === tempFilter;
-    const matchesTag =
-      selectedTags.length === 0
-        ? true
-        : filterMode === 'and'
-          ? selectedTags.every((t) => mealMatchesTag(r, t))
-          : selectedTags.some((t) => mealMatchesTag(r, t));
+      const matchesMealType = mealTypeFilter === 'all' || r.mealType === mealTypeFilter;
+      const matchesTemp = tempFilter === 'all' || resolvedTemp === tempFilter;
+      const matchesTag =
+        selectedTags.length === 0
+          ? true
+          : filterMode === 'and'
+            ? selectedTags.every((t) => mealMatchesTag(r, t))
+            : selectedTags.some((t) => mealMatchesTag(r, t));
 
-    return matchesSearch && matchesMealType && matchesTemp && matchesTag;
-  });
+      return matchesSearch && matchesMealType && matchesTemp && matchesTag;
+    }),
+    timeSort
+  );
 
-  const hasActiveFilters = selectedTags.length > 0 || tempFilter !== 'all';
+  const hasActiveFilters = selectedTags.length > 0 || tempFilter !== 'all' || timeSort !== 'default';
 
   return (
     <div className="fixed inset-0 z-50 overflow-y-auto bg-black/60 backdrop-blur-xs flex items-center justify-center p-4">
@@ -191,6 +196,55 @@ export const RecipeCatalogModal: React.FC<RecipeCatalogModalProps> = ({
                 </button>
               </div>
 
+              {/* Sort by Cooking Time */}
+              <div
+                className="flex items-center bg-zinc-200/90 p-0.5 rounded border border-zinc-300"
+                role="group"
+                aria-label="Sort by cooking time"
+              >
+                <button
+                  type="button"
+                  onClick={() => setTimeSort('default')}
+                  aria-pressed={timeSort === 'default'}
+                  title="Default recipe order"
+                  className={`px-2 py-1 text-xs font-bold font-['Oswald'] uppercase rounded transition-colors whitespace-nowrap cursor-pointer ${
+                    timeSort === 'default'
+                      ? 'bg-zinc-900 text-amber-300 shadow-xs ring-1 ring-zinc-950 font-black'
+                      : 'text-zinc-600 hover:text-zinc-900'
+                  }`}
+                >
+                  Default
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setTimeSort('fastest')}
+                  aria-pressed={timeSort === 'fastest'}
+                  title="Sort by total cooking time: fastest first (ideal for weekdays)"
+                  className={`px-2 py-1 text-xs font-bold font-['Oswald'] uppercase rounded transition-colors whitespace-nowrap cursor-pointer flex items-center gap-1 ${
+                    timeSort === 'fastest'
+                      ? 'bg-emerald-600 text-white font-black shadow-xs ring-1 ring-zinc-950'
+                      : 'text-zinc-700 hover:text-zinc-900'
+                  }`}
+                >
+                  <ArrowUpNarrowWide className="w-3 h-3" />
+                  <span>Fastest</span>
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setTimeSort('slowest')}
+                  aria-pressed={timeSort === 'slowest'}
+                  title="Sort by total cooking time: slowest first (ideal for weekends)"
+                  className={`px-2 py-1 text-xs font-bold font-['Oswald'] uppercase rounded transition-colors whitespace-nowrap cursor-pointer flex items-center gap-1 ${
+                    timeSort === 'slowest'
+                      ? 'bg-amber-600 text-white font-black shadow-xs ring-1 ring-zinc-950'
+                      : 'text-zinc-700 hover:text-zinc-900'
+                  }`}
+                >
+                  <ArrowDownWideNarrow className="w-3 h-3" />
+                  <span>Slowest</span>
+                </button>
+              </div>
+
               {/* Tag Multi-Select Dropdown */}
               <TagMultiSelectDropdown
                 recipes={recipes}
@@ -233,6 +287,20 @@ export const RecipeCatalogModal: React.FC<RecipeCatalogModalProps> = ({
                   </button>
                 </span>
               )}
+              {timeSort !== 'default' && (
+                <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded border text-[11px] font-['Oswald'] font-bold uppercase tracking-wider bg-amber-50 text-amber-900 border-amber-300">
+                  <Clock className="w-3 h-3 text-amber-700" />
+                  <span>{timeSort === 'fastest' ? 'Fastest First' : 'Slowest First'}</span>
+                  <button
+                    type="button"
+                    onClick={() => setTimeSort('default')}
+                    aria-label="Clear cook time sort"
+                    className="ml-0.5 hover:text-red-600 cursor-pointer"
+                  >
+                    <X className="w-3 h-3" />
+                  </button>
+                </span>
+              )}
               {selectedTags.map((t) => (
                 <TagBadge
                   key={t}
@@ -247,6 +315,7 @@ export const RecipeCatalogModal: React.FC<RecipeCatalogModalProps> = ({
                 onClick={() => {
                   handleClearTags();
                   setTempFilter('all');
+                  setTimeSort('default');
                 }}
                 className="ml-auto text-[10px] font-mono text-zinc-500 hover:text-red-600 underline uppercase cursor-pointer"
               >
@@ -273,6 +342,7 @@ export const RecipeCatalogModal: React.FC<RecipeCatalogModalProps> = ({
                   setSearchTerm('');
                   setMealTypeFilter('all');
                   setTempFilter('all');
+                  setTimeSort('default');
                 }}
                 className="px-4 py-1.5 bg-zinc-900 hover:bg-red-600 text-white font-['Oswald'] uppercase text-xs font-bold rounded transition-colors cursor-pointer"
               >

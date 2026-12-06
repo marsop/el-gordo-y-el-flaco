@@ -11,6 +11,7 @@ interface MarqueeBannerProps {
   onPrioritizeExpiring: () => void;
   onApplyPreset: (preset: 'favorites' | 'batch_leftovers' | 'balanced' | 'quick' | 'comfort') => void;
   onAutoBatchLeftovers: () => void;
+  onOrganizeByCookTime: () => void;
 }
 
 export const MarqueeBanner: React.FC<MarqueeBannerProps> = ({
@@ -20,7 +21,8 @@ export const MarqueeBanner: React.FC<MarqueeBannerProps> = ({
   onShuffleAll,
   onPrioritizeExpiring,
   onApplyPreset,
-  onAutoBatchLeftovers
+  onAutoBatchLeftovers,
+  onOrganizeByCookTime
 }) => {
   const [internalPreset, setInternalPreset] = useState<'favorites' | 'batch_leftovers' | 'quick' | 'comfort' | null>('favorites');
   const [isExpanded, setIsExpanded] = useState<boolean>(false);
@@ -175,6 +177,15 @@ export const MarqueeBanner: React.FC<MarqueeBannerProps> = ({
                   >
                     <RotateCcw className="w-3.5 h-3.5 text-teal-200" />
                     <span>Cook Once, Eat Twice (Batch Plan)</span>
+                  </button>
+
+                  <button
+                    onClick={onOrganizeByCookTime}
+                    className="w-full flex items-center justify-center gap-2 px-3 py-2 text-xs font-bold uppercase tracking-wider bg-red-600 hover:bg-red-500 text-white rounded transition-colors font-['Oswald'] cursor-pointer shadow"
+                    title="Move faster meals to weekdays (Mon–Fri) and slower dishes to the weekend (Sat–Sun)"
+                  >
+                    <Clock className="w-3.5 h-3.5 text-amber-300" />
+                    <span>Quick Weekdays, Slow Weekends</span>
                   </button>
 
                   <button
