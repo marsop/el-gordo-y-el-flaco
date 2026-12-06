@@ -102,13 +102,15 @@ function sanitizeLeftoversForActiveDays(
   });
 
   // 2. Revert active-day batch dinners that fed an excluded next day's leftover lunch
+  //    and detach that excluded lunch so re-enabling the day later won't expose a broken link
   activeDays.forEach((day) => {
     const dp = updatedDays[day];
     if (!dp || !dp.dinner.isBatchCook) return;
     const dayIdx = DAYS_OF_WEEK.indexOf(day);
     const nextDay = dayIdx < DAYS_OF_WEEK.length - 1 ? DAYS_OF_WEEK[dayIdx + 1] : null;
     if (nextDay && !activeSet.has(nextDay)) {
-      const nextLunch = updatedDays[nextDay]?.lunch;
+      const nextDayPlan = updatedDays[nextDay];
+      const nextLunch = nextDayPlan?.lunch;
       if (nextLunch?.isLeftover && nextLunch.sourceDay === day) {
         const diners = dp.dinner.dinerCount ?? getDefaultDinerCount(day, 'dinner');
         updatedDays[day] = {
@@ -118,6 +120,10 @@ function sanitizeLeftoversForActiveDays(
             isBatchCook: false,
             batchServings: diners
           }
+        };
+        updatedDays[nextDay] = {
+          ...nextDayPlan,
+          lunch: detachOrphanedLeftover(nextLunch, catalog)
         };
       }
     }
@@ -1063,21 +1069,22 @@ export default function App() {
               : normalizeActiveDays([...currentActive, day]);
             const currentDiners = prev.days[day][mealType].dinerCount ?? getDefaultDinerCount(day, mealType);
             const targetDiners: DinerCount = currentDiners === 0 ? (mealType === 'dinner' ? 2 : 1) : currentDiners;
+            const nextDays: Record<DayOfWeek, DayPlan> = {
+              ...prev.days,
+              [day]: {
+                ...prev.days[day],
+                [mealType]: {
+                  ...normalizeMealTags(meal),
+                  mealType,
+                  isLeftover: false,
+                  dinerCount: targetDiners
+                }
+              }
+            };
             return {
               ...prev,
               activeDays: nextActive,
-              days: {
-                ...prev.days,
-                [day]: {
-                  ...prev.days[day],
-                  [mealType]: {
-                    ...normalizeMealTags(meal),
-                    mealType,
-                    isLeftover: false,
-                    dinerCount: targetDiners
-                  }
-                }
-              }
+              days: sanitizeLeftoversForActiveDays(nextDays, nextActive, recipes)
             };
           });
           setIsAllMealsOpen(false);
