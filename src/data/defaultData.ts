@@ -52,12 +52,12 @@ export function createLeftoverFromMeal(
 // Find user favorite recipes helper
 const getFav = (id: string) => getRecipeById(id) || ALL_RECIPES[0];
 
-const monDinnerDish = getFav('dish-spanish-lentils-chorizo');
-const tueDinnerDish = getFav('dish-baked-lasagna');
-const thuDinnerDish = getFav('dish-red-lentil-mango-curry');
-const satDinnerDish = getFav('dish-kasspatzle-side-salad');
+const monDinnerDish = getFav('dish-protein-tomato-pasta');
+const tueDinnerDish = getFav('dish-one-pan-udon');
+const thuDinnerDish = getFav('dish-fried-rice');
+const satDinnerDish = getFav('dish-spanish-lentils-chorizo');
 
-// Initial Weekly Plan showcasing the new Master Recipe Collection and low-effort batching
+// Initial Weekly Plan: quick weeknights (Mon-Fri), Slow Burn feasts on weekends (Sat-Sun), with low-effort batching
 export const INITIAL_WEEKLY_PLAN: WeeklyPlan = {
   id: 'week-1',
   weekName: 'Week of Monday, Oct 12',
@@ -67,14 +67,14 @@ export const INITIAL_WEEKLY_PLAN: WeeklyPlan = {
     Monday: {
       day: 'Monday',
       dateLabel: 'Oct 12',
-      lunch: { ...getFav('dish-vegetable-frittata'), mealType: 'lunch', dinerCount: 0 }, // Skipped by default (0 diners)
+      lunch: { ...getFav('dish-crunchy-cheese-veggie-wraps'), mealType: 'lunch', dinerCount: 0 }, // Skipped by default (0 diners)
       dinner: { 
-        ...monDinnerDish, // Spanish Lentils with Chorizo
+        ...monDinnerDish, // Protein Tomato Pasta (20m Quick)
         mealType: 'dinner',
         dinerCount: 2,
         isBatchCook: true,
         batchServings: 4,
-        notes: 'Simmer a hearty double batch of Spanish Lentils! Saves Tuesday lunch with zero cooking.'
+        notes: 'Quick 20m double batch of Protein Tomato Pasta! Saves Tuesday lunch with zero cooking.'
       }
     },
     Tuesday: {
@@ -82,57 +82,57 @@ export const INITIAL_WEEKLY_PLAN: WeeklyPlan = {
       dateLabel: 'Oct 13',
       lunch: createLeftoverFromMeal(monDinnerDish, 'Monday', 'dinner', 1),
       dinner: { 
-        ...tueDinnerDish, // Baked Lasagna
+        ...tueDinnerDish, // One-Pan Udon (20m Quick)
         mealType: 'dinner',
         dinerCount: 2,
         isBatchCook: true,
         batchServings: 4,
-        notes: 'Bake a 4-serving Lasagna tonight! Wednesday lunch will be an effortless reheat.'
+        notes: 'Fast 20m One-Pan Udon double batch! Wednesday lunch is an effortless reheat.'
       }
     },
     Wednesday: {
       day: 'Wednesday',
       dateLabel: 'Oct 14',
       lunch: createLeftoverFromMeal(tueDinnerDish, 'Tuesday', 'dinner', 1),
-      dinner: { ...getFav('dish-fajitas-with-guacamole'), mealType: 'dinner', dinerCount: 2 } // Fajitas with Guacamole
+      dinner: { ...getFav('dish-fajitas-with-guacamole'), mealType: 'dinner', dinerCount: 2 } // Fajitas with Guacamole (30m)
     },
     Thursday: {
       day: 'Thursday',
       dateLabel: 'Oct 15',
-      lunch: { ...getFav('dish-shakshuka'), mealType: 'lunch', dinerCount: 1 }, // Shakshuka with warm bread (1 diner)
+      lunch: { ...getFav('dish-pesto-pasta-bowl'), mealType: 'lunch', dinerCount: 1 }, // Quick 17m lunch (1 diner)
       dinner: { 
-        ...thuDinnerDish, // Red Lentil Mango Curry
+        ...thuDinnerDish, // Fried Rice (22m Quick)
         mealType: 'dinner',
         dinerCount: 2,
         isBatchCook: true,
         batchServings: 4,
-        notes: 'Simmer fragrant mango curry for 4! Spices meld overnight for Friday lunch.'
+        notes: 'Speedy 22m wok double batch of Fried Rice! Ready to reheat for Friday lunch.'
       }
     },
     Friday: {
       day: 'Friday',
       dateLabel: 'Oct 16',
       lunch: createLeftoverFromMeal(thuDinnerDish, 'Thursday', 'dinner', 1),
-      dinner: { ...getFav('dish-burgers-oven-potato-wedges'), mealType: 'dinner', dinerCount: 2 } // Burgers with Oven Potato Wedges
+      dinner: { ...getFav('dish-oven-baked-salmon'), mealType: 'dinner', dinerCount: 2 } // Oven-Baked Salmon (34m)
     },
     Saturday: {
       day: 'Saturday',
       dateLabel: 'Oct 17',
-      lunch: { ...getFav('dish-crunchy-cheese-veggie-wraps'), mealType: 'lunch', dinerCount: 2 }, // Crunchy Cheese & Veggie Wraps
+      lunch: { ...getFav('dish-shakshuka'), mealType: 'lunch', dinerCount: 2 }, // Weekend brunch Shakshuka (30m)
       dinner: { 
-        ...satDinnerDish, // Kässpätzle with Side Salad
+        ...satDinnerDish, // Spanish Lentils with Chorizo (60m Slow Burn)
         mealType: 'dinner',
         dinerCount: 2,
         isBatchCook: true,
         batchServings: 4,
-        notes: 'Make a double batch of Alpine Kässpätzle! Leftovers warm up in skillet in 2 mins.'
+        notes: 'Weekend Slow Burn! Simmer a hearty double batch of Spanish Lentils for effortless Sunday lunch.'
       }
     },
     Sunday: {
       day: 'Sunday',
       dateLabel: 'Oct 18',
       lunch: createLeftoverFromMeal(satDinnerDish, 'Saturday', 'dinner', 2),
-      dinner: { ...getFav('dish-oven-baked-salmon'), mealType: 'dinner', dinerCount: 2 } // Oven-Baked Salmon, Potatoes & Greens
+      dinner: { ...getFav('dish-baked-lasagna'), mealType: 'dinner', dinerCount: 2 } // Baked Lasagna (65m Slow Burn)
     }
   }
 };

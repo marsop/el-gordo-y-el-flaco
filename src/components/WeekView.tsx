@@ -13,7 +13,7 @@ import {
   WeeklyPlan
 } from '../types';
 import { MealCard } from './MealCard';
-import { RefreshCw, RotateCcw, Users, CalendarDays } from 'lucide-react';
+import { RefreshCw, RotateCcw, Users, CalendarDays, Clock } from 'lucide-react';
 
 interface WeekViewProps {
   plan: WeeklyPlan;
@@ -26,6 +26,7 @@ interface WeekViewProps {
   onChangeDiners: (day: DayOfWeek, type: MealType, count: DinerCount) => void;
   onResetDefaultDiners?: () => void;
   onChangeActiveDays: (days: DayOfWeek[]) => void;
+  onOrganizeByCookTime?: () => void;
 }
 
 export const WeekView: React.FC<WeekViewProps> = ({
@@ -38,7 +39,8 @@ export const WeekView: React.FC<WeekViewProps> = ({
   onMakeLeftover,
   onChangeDiners,
   onResetDefaultDiners,
-  onChangeActiveDays
+  onChangeActiveDays,
+  onOrganizeByCookTime
 }) => {
   const activeDays = getActiveDays(plan);
   const isAllSelected = activeDays.length === DAYS_OF_WEEK.length;
@@ -241,17 +243,31 @@ export const WeekView: React.FC<WeekViewProps> = ({
           </div>
         </div>
 
-        {hasCustomDiners && onResetDefaultDiners && (
-          <button
-            type="button"
-            onClick={onResetDefaultDiners}
-            title="Reset headcounts to default (Mon lunch 0, Tue–Fri lunch 1, Sat–Sun lunch 2, all dinners 2)"
-            className="flex items-center gap-1 px-2.5 py-1 bg-zinc-100 hover:bg-zinc-200 text-zinc-700 border border-zinc-300 rounded text-[11px] font-bold uppercase tracking-wider transition-colors cursor-pointer"
-          >
-            <RotateCcw className="w-3 h-3" />
-            <span>Reset Default Diners</span>
-          </button>
-        )}
+        <div className="flex items-center gap-2 flex-wrap">
+          {onOrganizeByCookTime && (
+            <button
+              type="button"
+              onClick={onOrganizeByCookTime}
+              title="Rebalance active days: put faster meals on weekdays (Mon–Fri) and slower meals on weekends (Sat–Sun)"
+              className="flex items-center gap-1.5 px-2.5 py-1 bg-zinc-900 hover:bg-red-600 text-amber-300 hover:text-white border border-zinc-950 rounded text-[11px] font-bold uppercase tracking-wider transition-colors cursor-pointer shadow-2xs"
+            >
+              <Clock className="w-3 h-3" />
+              <span>Organize by Cook Time</span>
+            </button>
+          )}
+
+          {hasCustomDiners && onResetDefaultDiners && (
+            <button
+              type="button"
+              onClick={onResetDefaultDiners}
+              title="Reset headcounts to default (Mon lunch 0, Tue–Fri lunch 1, Sat–Sun lunch 2, all dinners 2)"
+              className="flex items-center gap-1 px-2.5 py-1 bg-zinc-100 hover:bg-zinc-200 text-zinc-700 border border-zinc-300 rounded text-[11px] font-bold uppercase tracking-wider transition-colors cursor-pointer"
+            >
+              <RotateCcw className="w-3 h-3" />
+              <span>Reset Default Diners</span>
+            </button>
+          )}
+        </div>
       </div>
 
       {/* Grid of Days: Monday Through Sunday */}

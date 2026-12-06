@@ -17,6 +17,7 @@ import {
 } from './data/defaultData';
 import { DayOfWeek, DayPlan, Meal, MealType, DinerCount, formatActiveDaysLabel, getActiveDays, getDefaultDinerCount, normalizeActiveDays, PantryItem, WeeklyPlan, DAYS_OF_WEEK, MasterIngredient, ServingTemp } from './types';
 import { getExpiringIngredientsForMeal, getExpiringPantryItems } from './utils/pantryMatcher';
+import { organizePlanByCookTime } from './utils/cookTimeUtils';
 import { normalizeMealTags, normalizeWeeklyPlan } from './utils/tagRegistry';
 import { Check, Info, Sparkles, ChefHat } from 'lucide-react';
 
@@ -521,23 +522,23 @@ export default function App() {
     const getById = (id: string, fallback: Meal) => recipes.find((r) => r.id === id) || fallback;
 
     const freshLunchByDay: Record<DayOfWeek, Meal> = {
-      Monday: getById('dish-vegetable-frittata', freshOnly[0] || recipes[0]),
-      Tuesday: getById('dish-shakshuka', recipes[1] || recipes[0]),
-      Wednesday: getById('dish-crunchy-cheese-veggie-wraps', recipes[2] || recipes[0]),
-      Thursday: getById('dish-shakshuka', recipes[3] || recipes[0]),
-      Friday: getById('dish-caesar-salad', recipes[4] || recipes[0]),
-      Saturday: getById('dish-crunchy-cheese-veggie-wraps', recipes[5] || recipes[0]),
-      Sunday: getById('dish-tabouleh-salad', recipes[6] || recipes[0])
+      Monday: getById('dish-crunchy-cheese-veggie-wraps', freshOnly[0] || recipes[0]),
+      Tuesday: getById('dish-falafel-hummus-plate', recipes[1] || recipes[0]),
+      Wednesday: getById('dish-caesar-salad', recipes[2] || recipes[0]),
+      Thursday: getById('dish-pesto-pasta-bowl', recipes[3] || recipes[0]),
+      Friday: getById('dish-veggie-sandwich', recipes[4] || recipes[0]),
+      Saturday: getById('dish-shakshuka', recipes[5] || recipes[0]),
+      Sunday: getById('dish-vegetable-frittata', recipes[6] || recipes[0])
     };
 
     const batchDinnerByDay: Record<DayOfWeek, Meal> = {
-      Monday: getById('dish-spanish-lentils-chorizo', batchFriendly[0] || recipes[0]),
-      Tuesday: getById('dish-baked-lasagna', batchFriendly[1] || batchFriendly[0] || recipes[0]),
-      Wednesday: getById('dish-baked-cream-cheese-orzo', batchFriendly[2] || batchFriendly[0] || recipes[0]),
-      Thursday: getById('dish-red-lentil-mango-curry', batchFriendly[2] || batchFriendly[0] || recipes[0]),
-      Friday: getById('dish-alpine-barley-soup', batchFriendly[3] || batchFriendly[0] || recipes[0]),
-      Saturday: getById('dish-kasspatzle-side-salad', batchFriendly[3] || batchFriendly[0] || recipes[0]),
-      Sunday: getById('dish-oven-baked-salmon', recipes[0])
+      Monday: getById('dish-protein-tomato-pasta', batchFriendly[0] || recipes[0]),
+      Tuesday: getById('dish-one-pan-udon', batchFriendly[1] || batchFriendly[0] || recipes[0]),
+      Wednesday: getById('dish-loaded-potatoes-cheese-egg', batchFriendly[2] || batchFriendly[0] || recipes[0]),
+      Thursday: getById('dish-fried-rice', batchFriendly[2] || batchFriendly[0] || recipes[0]),
+      Friday: getById('dish-red-lentil-mango-curry', batchFriendly[3] || batchFriendly[0] || recipes[0]),
+      Saturday: getById('dish-spanish-lentils-chorizo', batchFriendly[3] || batchFriendly[0] || recipes[0]),
+      Sunday: getById('dish-baked-lasagna', recipes[0])
     };
 
     const freshDinnerByDay: Record<DayOfWeek, Meal> = {
@@ -545,9 +546,9 @@ export default function App() {
       Tuesday: batchDinnerByDay.Tuesday,
       Wednesday: getById('dish-fajitas-with-guacamole', recipes[3] || recipes[0]),
       Thursday: batchDinnerByDay.Thursday,
-      Friday: getById('dish-burgers-oven-potato-wedges', recipes[0]),
+      Friday: getById('dish-oven-baked-salmon', recipes[0]),
       Saturday: batchDinnerByDay.Saturday,
-      Sunday: getById('dish-oven-baked-salmon', recipes[12] || recipes[0])
+      Sunday: getById('dish-baked-lasagna', recipes[12] || recipes[0])
     };
 
     // Preserve classic Mon->Tue, Tue->Wed, Thu->Fri, Sat->Sun cadence when consecutive active days allow,
@@ -617,6 +618,30 @@ export default function App() {
     showToast(
       `Applied "Cook Once, Eat Twice" across ${activeDays.length} active ${activeDays.length === 1 ? 'day' : 'days'} (${reheatCount} leftover ${reheatCount === 1 ? 'reheat' : 'reheats'})!`
     );
+  };
+
+  // 5b. Organize active plan days by cook time: faster meals on weekdays, slower meals on weekends
+  const handleOrganizeByCookTime = () => {
+    const activeDays = getActiveDays(plan);
+    const { days: organizedDays, movedMealsCount, weekdayAvgMins, weekendAvgMins } =
+      organizePlanByCookTime(plan, recipes);
+
+    setPlan((prev) =>
+      hydrateWeeklyPlan({
+        ...prev,
+        days: sanitizeLeftoversForActiveDays(organizedDays, activeDays, recipes)
+      })
+    );
+
+    if (movedMealsCount === 0) {
+      showToast('Already organized! Quickest meals are on weekdays & slowest on the weekend.');
+    } else if (weekdayAvgMins !== null && weekendAvgMins !== null) {
+      showToast(
+        `Organized by cook time! Weekdays avg ${weekdayAvgMins}m · Weekends avg ${weekendAvgMins}m.`
+      );
+    } else {
+      showToast(`Organized ${activeDays.length} active days by cook time (fastest earlier)!`);
+    }
   };
 
   // 6. Shuffle a single day's lunch & dinner
@@ -745,10 +770,10 @@ export default function App() {
 
     if (preset === 'favorites') {
       const getFav = (id: string) => recipes.find((r) => r.id === id) || recipes[0];
-      const monDinner = getFav('dish-spanish-lentils-chorizo');
-      const tueDinner = getFav('dish-baked-lasagna');
-      const thuDinner = getFav('dish-red-lentil-mango-curry');
-      const satDinner = getFav('dish-kasspatzle-side-salad');
+      const monDinner = getFav('dish-protein-tomato-pasta');
+      const tueDinner = getFav('dish-one-pan-udon');
+      const thuDinner = getFav('dish-fried-rice');
+      const satDinner = getFav('dish-spanish-lentils-chorizo');
 
       const canChain = (source: DayOfWeek, target: DayOfWeek) =>
         activeSet.has(source) &&
@@ -763,7 +788,7 @@ export default function App() {
         const batchMon = canChain('Monday', 'Tuesday');
         newDays['Monday'] = {
           ...newDays['Monday'],
-          lunch: { ...getFav('dish-vegetable-frittata'), mealType: 'lunch', isLeftover: false, isBatchCook: false, dinerCount: getDiners('Monday', 'lunch') },
+          lunch: { ...getFav('dish-crunchy-cheese-veggie-wraps'), mealType: 'lunch', isLeftover: false, isBatchCook: false, dinerCount: getDiners('Monday', 'lunch') },
           dinner: { ...monDinner, mealType: 'dinner', isLeftover: false, dinerCount: monDinnerDiners, isBatchCook: batchMon, batchServings: batchMon ? monDinnerDiners * 2 : monDinnerDiners }
         };
       }
@@ -774,7 +799,7 @@ export default function App() {
           ...newDays['Tuesday'],
           lunch: canChain('Monday', 'Tuesday')
             ? createLeftoverFromMeal(monDinner, 'Monday', 'dinner', getDiners('Tuesday', 'lunch'))
-            : { ...getFav('dish-shakshuka'), mealType: 'lunch', isLeftover: false, isBatchCook: false, dinerCount: getDiners('Tuesday', 'lunch') },
+            : { ...getFav('dish-pesto-pasta-bowl'), mealType: 'lunch', isLeftover: false, isBatchCook: false, dinerCount: getDiners('Tuesday', 'lunch') },
           dinner: { ...tueDinner, mealType: 'dinner', isLeftover: false, dinerCount: tueDinnerDiners, isBatchCook: batchTue, batchServings: batchTue ? tueDinnerDiners * 2 : tueDinnerDiners }
         };
       }
@@ -783,7 +808,7 @@ export default function App() {
           ...newDays['Wednesday'],
           lunch: canChain('Tuesday', 'Wednesday')
             ? createLeftoverFromMeal(tueDinner, 'Tuesday', 'dinner', getDiners('Wednesday', 'lunch'))
-            : { ...getFav('dish-crunchy-cheese-veggie-wraps'), mealType: 'lunch', isLeftover: false, isBatchCook: false, dinerCount: getDiners('Wednesday', 'lunch') },
+            : { ...getFav('dish-caesar-salad'), mealType: 'lunch', isLeftover: false, isBatchCook: false, dinerCount: getDiners('Wednesday', 'lunch') },
           dinner: { ...getFav('dish-fajitas-with-guacamole'), mealType: 'dinner', isLeftover: false, isBatchCook: false, dinerCount: getDiners('Wednesday', 'dinner') }
         };
       }
@@ -792,7 +817,7 @@ export default function App() {
         const batchThu = canChain('Thursday', 'Friday');
         newDays['Thursday'] = {
           ...newDays['Thursday'],
-          lunch: { ...getFav('dish-shakshuka'), mealType: 'lunch', isLeftover: false, isBatchCook: false, dinerCount: getDiners('Thursday', 'lunch') },
+          lunch: { ...getFav('dish-pesto-pasta-bowl'), mealType: 'lunch', isLeftover: false, isBatchCook: false, dinerCount: getDiners('Thursday', 'lunch') },
           dinner: { ...thuDinner, mealType: 'dinner', isLeftover: false, dinerCount: thuDinnerDiners, isBatchCook: batchThu, batchServings: batchThu ? thuDinnerDiners * 2 : thuDinnerDiners }
         };
       }
@@ -801,8 +826,8 @@ export default function App() {
           ...newDays['Friday'],
           lunch: canChain('Thursday', 'Friday')
             ? createLeftoverFromMeal(thuDinner, 'Thursday', 'dinner', getDiners('Friday', 'lunch'))
-            : { ...getFav('dish-caesar-salad'), mealType: 'lunch', isLeftover: false, isBatchCook: false, dinerCount: getDiners('Friday', 'lunch') },
-          dinner: { ...getFav('dish-burgers-oven-potato-wedges'), mealType: 'dinner', isLeftover: false, isBatchCook: false, dinerCount: getDiners('Friday', 'dinner') }
+            : { ...getFav('dish-veggie-sandwich'), mealType: 'lunch', isLeftover: false, isBatchCook: false, dinerCount: getDiners('Friday', 'lunch') },
+          dinner: { ...getFav('dish-oven-baked-salmon'), mealType: 'dinner', isLeftover: false, isBatchCook: false, dinerCount: getDiners('Friday', 'dinner') }
         };
       }
       if (activeSet.has('Saturday')) {
@@ -810,7 +835,7 @@ export default function App() {
         const batchSat = canChain('Saturday', 'Sunday');
         newDays['Saturday'] = {
           ...newDays['Saturday'],
-          lunch: { ...getFav('dish-crunchy-cheese-veggie-wraps'), mealType: 'lunch', isLeftover: false, isBatchCook: false, dinerCount: getDiners('Saturday', 'lunch') },
+          lunch: { ...getFav('dish-shakshuka'), mealType: 'lunch', isLeftover: false, isBatchCook: false, dinerCount: getDiners('Saturday', 'lunch') },
           dinner: { ...satDinner, mealType: 'dinner', isLeftover: false, dinerCount: satDinnerDiners, isBatchCook: batchSat, batchServings: batchSat ? satDinnerDiners * 2 : satDinnerDiners }
         };
       }
@@ -819,8 +844,8 @@ export default function App() {
           ...newDays['Sunday'],
           lunch: canChain('Saturday', 'Sunday')
             ? createLeftoverFromMeal(satDinner, 'Saturday', 'dinner', getDiners('Sunday', 'lunch'))
-            : { ...getFav('dish-tabouleh-salad'), mealType: 'lunch', isLeftover: false, isBatchCook: false, dinerCount: getDiners('Sunday', 'lunch') },
-          dinner: { ...getFav('dish-oven-baked-salmon'), mealType: 'dinner', isLeftover: false, isBatchCook: false, dinerCount: getDiners('Sunday', 'dinner') }
+            : { ...getFav('dish-vegetable-frittata'), mealType: 'lunch', isLeftover: false, isBatchCook: false, dinerCount: getDiners('Sunday', 'lunch') },
+          dinner: { ...getFav('dish-baked-lasagna'), mealType: 'dinner', isLeftover: false, isBatchCook: false, dinerCount: getDiners('Sunday', 'dinner') }
         };
       }
 
@@ -959,6 +984,7 @@ export default function App() {
           onPrioritizeExpiring={handlePrioritizeExpiring}
           onApplyPreset={handleApplyPreset}
           onAutoBatchLeftovers={handleAutoBatchLeftovers}
+          onOrganizeByCookTime={handleOrganizeByCookTime}
         />
 
         {/* Monday to Sunday Schedule View */}
@@ -979,6 +1005,7 @@ export default function App() {
           onChangeDiners={handleChangeDiners}
           onResetDefaultDiners={handleResetDefaultDiners}
           onChangeActiveDays={handleChangeActiveDays}
+          onOrganizeByCookTime={handleOrganizeByCookTime}
         />
       </main>
 
