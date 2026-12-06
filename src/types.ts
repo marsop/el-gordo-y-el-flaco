@@ -63,6 +63,7 @@ export type MasterCategory =
 
 export type SpeedTag = 'Quick' | 'Standard' | 'Slow Burn';
 export type SeasonTag = 'All Year' | 'Summer' | 'Winter';
+export type ServingTemp = 'warm' | 'cold';
 
 export interface TagDefinition {
   id: string; // Normalized slug, e.g. 'high-protein'
@@ -95,6 +96,7 @@ export interface Meal {
   category?: MasterCategory;
   speed?: SpeedTag;
   season?: SeasonTag;
+  servingTemp?: ServingTemp;
 
   // Leftover & Low-Effort Batch Cooking
   leftoverSuitability?: LeftoverSuitability;

@@ -4,6 +4,7 @@
   "category": "Moderately Balanced",
   "speed": "Quick",
   "season": "Summer",
+  "servingTemp": "cold",
   "mealType": "lunch",
   "prepTime": 12,
   "cookTime": 8,

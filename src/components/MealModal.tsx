@@ -1,6 +1,6 @@
 import React, { useState } from 'react';
-import { X, Plus, Trash2, Save, ChefHat, RotateCcw, Layers, Users } from 'lucide-react';
-import { Meal, Ingredient, DinerCount, LeftoverSuitability } from '../types';
+import { X, Plus, Trash2, Save, ChefHat, RotateCcw, Layers, Users, Flame, Snowflake } from 'lucide-react';
+import { Meal, Ingredient, DinerCount, LeftoverSuitability, ServingTemp } from '../types';
 import { TagBadge } from './TagBadge';
 import { getTagDefinition, normalizeTagList } from '../utils/tagRegistry';
 
@@ -48,6 +48,7 @@ export const MealModal: React.FC<MealModalProps> = ({
 
   // Leftover & Batch cooking state
   const [dinerCount, setDinerCount] = useState<DinerCount>(meal.dinerCount ?? 2);
+  const [servingTemp, setServingTemp] = useState<ServingTemp>(meal.servingTemp ?? 'warm');
   const [isLeftover, setIsLeftover] = useState(!!meal.isLeftover);
   const [isBatchCook, setIsBatchCook] = useState(!!meal.isBatchCook);
   const [leftoverSuitability, setLeftoverSuitability] = useState<LeftoverSuitability>(
@@ -122,6 +123,7 @@ export const MealModal: React.FC<MealModalProps> = ({
       tags: normalizeTagList(tags),
       ingredients,
       dinerCount,
+      servingTemp,
       isLeftover,
       isBatchCook: isLeftover || dinerCount === 0 ? false : isBatchCook,
       batchServings: isBatchCook && dinerCount > 0 ? dinerCount * 2 : dinerCount,
@@ -209,6 +211,57 @@ export const MealModal: React.FC<MealModalProps> = ({
             </div>
           </div>
 
+          {/* Serving Temperature Selector */}
+          <div className="p-3 bg-zinc-50 border border-zinc-200 rounded-lg flex flex-col sm:flex-row sm:items-center justify-between gap-2">
+            <div className="flex items-center gap-2">
+              {servingTemp === 'cold' ? (
+                <Snowflake className="w-4 h-4 text-sky-600 shrink-0" />
+              ) : (
+                <Flame className="w-4 h-4 text-orange-600 shrink-0" />
+              )}
+              <div>
+                <span className="font-bold uppercase tracking-wider text-zinc-900 font-['Oswald'] block">
+                  Serving Temperature
+                </span>
+                <span className="text-[11px] text-zinc-600">
+                  Classify whether this dish is served warm or cold for quick menu filtering
+                </span>
+              </div>
+            </div>
+            <div
+              className="flex items-center gap-1 bg-white p-1 rounded border border-zinc-300 shrink-0"
+              role="group"
+              aria-label="Serving temperature"
+            >
+              <button
+                type="button"
+                onClick={() => setServingTemp('warm')}
+                aria-pressed={servingTemp === 'warm'}
+                className={`px-3 py-1 rounded text-xs font-['Oswald'] uppercase font-bold transition-colors cursor-pointer flex items-center gap-1 ${
+                  servingTemp === 'warm'
+                    ? 'bg-orange-500 text-white shadow-xs'
+                    : 'text-zinc-600 hover:bg-zinc-100'
+                }`}
+              >
+                <Flame className="w-3.5 h-3.5" />
+                <span>Warm</span>
+              </button>
+              <button
+                type="button"
+                onClick={() => setServingTemp('cold')}
+                aria-pressed={servingTemp === 'cold'}
+                className={`px-3 py-1 rounded text-xs font-['Oswald'] uppercase font-bold transition-colors cursor-pointer flex items-center gap-1 ${
+                  servingTemp === 'cold'
+                    ? 'bg-sky-600 text-white shadow-xs'
+                    : 'text-zinc-600 hover:bg-zinc-100'
+                }`}
+              >
+                <Snowflake className="w-3.5 h-3.5" />
+                <span>Cold</span>
+              </button>
+            </div>
+          </div>
+
           {/* Leftover & Batch Preservation Settings */}
           <div className="p-3.5 bg-teal-50/70 border border-teal-200 rounded-lg space-y-3">
             <div className="flex items-center justify-between">
@@ -268,7 +321,7 @@ export const MealModal: React.FC<MealModalProps> = ({
                 </label>
                 <select
                   value={leftoverSuitability}
-                  onChange={(e) => setLeftoverSuitability(e.target.value as any)}
+                  onChange={(e) => setLeftoverSuitability(e.target.value as LeftoverSuitability)}
                   className="w-full px-2.5 py-1.5 bg-white border border-zinc-300 rounded focus:ring-1 focus:ring-teal-500"
                 >
                   <option value="excellent">Excellent (Keeps 3-4 days: stews, chili, bowls, pasta)</option>
